@@ -1,0 +1,438 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { formatSv } from "@/lib/numbers";
+import type { ErrorType, Evidence, Verdict, WebCheck } from "@/lib/types";
+import { isHttpUrl, withTextFragment } from "litmus/lib/links";
+import { ERROR_LABEL, VERDICT_LABEL, VERDICTS } from "@/lib/types";
+import { BASIS_LABEL, TOPIC_LABEL, TYPE_LABEL, verdictClass, withoutParty } from "@/lib/ui";
+import { sourceLinks } from "@/lib/sourceLinks";
+import { FeedbackForm } from "./FeedbackForm";
+import { VerdictPill } from "./VerdictPill";
+
+export interface Label {
+  claimId: string;
+  labeller: string;
+  verdict: string;
+  errorType: string | null;
+  rationale: string;
+}
+
+interface Related {
+  evidence: Evidence;
+  party: string;
+  speaker: string;
+  date: string;
+  heading: string;
+  match: "cell" | "quantity";
+}
+
+const REVIEW_LABEL = { bekräftad: "Felet bekräftades", underkänd: "Felet underkändes", osäker: "Felet kunde inte bekräftas" } as const;
+
+/**
+ * A link that opens the source where the quote is: the PDF page, or the quote highlighted on a web
+ * page (a text fragment). Only quotes found on the page get a fragment, so the link never promises
+ * text that isn't there.
+ */
+function quoteLink(s: WebCheck["sources"][number]): string {
+  if (!isHttpUrl(s.url)) return "#";
+  if (s.page) return `${s.url.split("#")[0]}#page=${s.page}`;
+  if (s.quote && s.quoteVerified) return withTextFragment(s.url, s.quote);
+  return s.url;
+}
+
+const hostname = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
+const StaleTag = () => (
+  <span className="tag tag--stale" title="Bedömningen gjordes med äldre regler och behöver kontrolleras igen. Den räknas inte som ett fel.">
+    Inaktuell, kontrollera igen
+  </span>
+);
+
+/** The first sentence of an explanation, for the compact card. */
+export function firstSentence(text: string): string {
+  const m = text.match(/^.+?[.!?](?=\s+[A-ZÅÄÖ0-9"”(]|$)/s);
+  return (m ? m[0] : text).trim();
+}
+
+/**
+ * The speech view's card: the verdict, the claim, the two figures with a link to the source,
+ * and one sentence. Everything else (query, trace, model, cost, labels) is in the claims database.
+ */
+export function CompactClaimCard({ ev, active, label, onSelect }: { ev: Evidence; active: boolean; label: Label | undefined; onSelect: (id: string | null) => void }) {
+  const c = ev.claim;
+  const stated = c.stated ? formatSv(c.stated.value, c.stated.unit, 2) : c.numberText;
+  const computed = ev.computation ? formatSv(ev.computation.result, ev.computation.resultUnit, 2) : null;
+  const explanation = ev.basis === "webb" && ev.web ? ev.web.summarySv : (ev.comparison?.explanationSv ?? ev.reasonSv ?? (ev.stage === "error" ? ev.error : null));
+  const stop = (e: React.MouseEvent) => e.stopPropagation();
+  const [reporting, setReporting] = useState(false);
+  return (
+    <div id={`card-${c.claimId}`} className={`sfc sfc--compact ${verdictClass(ev)}${active ? " is-active" : ""}`} onClick={() => onSelect(active ? null : c.claimId)}>
+      <div className="sfc__head">
+        <VerdictPill ev={ev} />
+        {ev.stale && <StaleTag />}
+        {!ev.stale && ev.comparison?.errorType && <span className="tag tag--err">{ERROR_LABEL[ev.comparison.errorType]}</span>}
+        {ev.basis === "webb" && <span className="tag tag--basis-webb">{BASIS_LABEL.webb}</span>}
+        {ev.review?.outcome === "bekräftad" && (
+          <span className="tag tag--reviewed" title="En andra, starkare modell har prövat om talaren kan ha rätt och bekräftat felet.">
+            Dubbelkontrollerad
+          </span>
+        )}
+        {label && <span className="tag tag--human">Granskad: {VERDICT_LABEL[label.verdict as Verdict] ?? label.verdict}</span>}
+      </div>
+      <div className="sfc__quote">”{c.quote}”</div>
+      <div className="sfc__line">
+        <span>
+          Sa <b>{stated}</b>
+        </span>
+        {computed && (
+          <span>
+            {ev.computation!.sourceShort} <b>{computed}</b>{" "}
+            <a href={sourceLinks(ev.computation!).data ?? sourceLinks(ev.computation!).table} target="_blank" rel="noreferrer noopener" onClick={stop} title={ev.computation!.tableLabel}>
+              {sourceLinks(ev.computation!).data ? `siffrorna hos ${ev.computation!.sourceShort} ↗` : "tabellen ↗"}
+            </a>
+          </span>
+        )}
+        {ev.basis === "webb" &&
+          ev.web?.sources.slice(0, 2).map((s) => (
+            <a key={s.url} href={quoteLink(s)} target="_blank" rel="noreferrer noopener" onClick={stop} className="src" title={s.quote || undefined}>
+              {hostname(s.url)}
+              {s.page ? `, s. ${s.page}` : ""} ↗
+            </a>
+          ))}
+      </div>
+      {explanation && <p className="sfc__expl">{firstSentence(explanation)}</p>}
+      {(ev.stage === "done" || ev.stage === "error") && (
+        <div className="sfc__actions">
+          <Link href={`/claims?claim=${c.claimId}`} onClick={stop}>
+            Hela underlaget →
+          </Link>
+          {!reporting && (
+            <button
+              type="button"
+              className="sf__clear"
+              onClick={(e) => {
+                e.stopPropagation();
+                setReporting(true);
+              }}
+            >
+              Rapportera fel
+            </button>
+          )}
+        </div>
+      )}
+      {reporting && <FeedbackForm claimId={c.claimId} speechId={c.speechId} onDone={() => setReporting(false)} />}
+    </div>
+  );
+}
+
+/** The claims database's card: everything the pipeline recorded, and (unless read-only) the reviewer's form. */
+export function ClaimCard({
+  ev,
+  active,
+  label,
+  showSpeaker,
+  onSelect,
+  onLabel,
+}: {
+  ev: Evidence;
+  active: boolean;
+  label: Label | undefined;
+  /** For the claims page: who said it. */
+  showSpeaker?: { speaker: string; party: string; date: string; speechId: string };
+  onSelect: (id: string | null) => void;
+  /** Omitted in read-only mode, which hides the form. */
+  onLabel?: (claimId: string, verdict: string, errorType: string, rationale: string) => void;
+}) {
+  const c = ev.claim;
+  const done = ev.stage === "done" || ev.stage === "error";
+  const [lv, setLv] = useState(label?.verdict ?? ev.verdict ?? "");
+  const [le, setLe] = useState(label?.errorType ?? ev.comparison?.errorType ?? "");
+  const [lr, setLr] = useState(label?.rationale ?? "");
+  const [related, setRelated] = useState<Related[] | null>(null);
+  useEffect(() => {
+    if (label) {
+      setLv(label.verdict);
+      setLe(label.errorType ?? "");
+      setLr(label.rationale);
+    } else if (done) {
+      setLv(ev.verdict ?? "");
+      setLe(ev.comparison?.errorType ?? "");
+    }
+  }, [label, done, ev.verdict, ev.comparison?.errorType]);
+  useEffect(() => {
+    if (!active || !done || related) return;
+    fetch(`/api/claims/${c.claimId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body: { related?: Related[] } | null) => setRelated(body?.related ?? []))
+      .catch(() => setRelated([]));
+  }, [active, done, related, c.claimId]);
+
+  const stated = c.stated ? formatSv(c.stated.value, c.stated.unit, 2) : c.numberText;
+  const computed = ev.computation ? formatSv(ev.computation.result, ev.computation.resultUnit, 2) : null;
+  const chosenFrom = ev.query?.selection.find((s) => s.valueCodes.length === 2)?.valueCodes[0];
+  // A web-based verdict explains itself; a computed one shows the comparison; otherwise the reason nothing was computed.
+  const explanation = ev.basis === "webb" && ev.web ? ev.web.summarySv : (ev.comparison?.explanationSv ?? ev.reasonSv);
+
+  return (
+    <div id={`card-${c.claimId}`} className={`sfc ${verdictClass(ev)}${active ? " is-active" : ""}`} onClick={() => onSelect(active ? null : c.claimId)}>
+      <div className="sfc__head">
+        <VerdictPill ev={ev} />
+        {ev.stale && <StaleTag />}
+        {ev.comparison?.errorType && <span className="tag tag--err">{ERROR_LABEL[ev.comparison.errorType]}</span>}
+        {done && ev.verdict && ev.verdict !== "ej_kontrollerbar" && ev.verdict !== "annan_källa" && (
+          <span className={`tag tag--basis-${ev.basis}`} title={ev.basis === "beräknad" ? "Siffran är hämtad ur en tabell och beräknad av programkod" : "Modellen läste betrodda webbsidor; ingen beräkning"}>
+            {BASIS_LABEL[ev.basis]}
+            {ev.computation ? ` · ${ev.computation.sourceShort}` : ""}
+          </span>
+        )}
+        <span className="tag">{TOPIC_LABEL[c.topic] ?? c.topic}</span>
+        <span className="tag">{TYPE_LABEL[c.claimType] ?? c.claimType}</span>
+        {label && <span className="tag tag--human">Granskad: {VERDICT_LABEL[label.verdict as Verdict] ?? label.verdict}</span>}
+      </div>
+      {showSpeaker && (
+        <div className="sfc__who">
+          {withoutParty(showSpeaker.speaker)} <span className={`party party--${showSpeaker.party}`}>{showSpeaker.party}</span> <span className="muted">{showSpeaker.date}</span>
+          <Link className="sfc__back" href={`/?id=${encodeURIComponent(showSpeaker.speechId)}&claim=${c.claimId}`} onClick={(e) => e.stopPropagation()}>
+            ← Läs påståendet i anförandet
+          </Link>
+        </div>
+      )}
+      <div className="sfc__quote">”{c.quote}”</div>
+      <dl className="sfc__nums">
+        <dt>Talaren</dt>
+        <dd>
+          <b>{stated}</b>
+          {c.stated && c.stated.modifier !== "exakt" ? ` (${c.stated.modifier})` : ""} <span className="muted">
+            {c.quantitySv}, {c.populationSv}, {c.periodSv}
+            {c.comparisonPeriodSv ? ` (från ${c.comparisonPeriodSv})` : ""}
+          </span>
+        </dd>
+        {computed && (
+          <>
+            <dt>{ev.computation!.sourceShort}</dt>
+            <dd>
+              <b>{computed}</b>{" "}
+              <a href={sourceLinks(ev.computation!).data ?? sourceLinks(ev.computation!).table} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>
+                {sourceLinks(ev.computation!).data ? `Visa siffrorna hos ${ev.computation!.sourceShort} ↗` : `Tabellen hos ${ev.computation!.sourceShort} ↗`}
+              </a>
+            </dd>
+          </>
+        )}
+        {ev.basis === "webb" && ev.web && (
+          <>
+            <dt>Webben</dt>
+            <dd>
+              {ev.web.correctionSv || ev.web.summarySv}{" "}
+              {ev.web.sources.map((s) => (
+                <a key={s.url} href={quoteLink(s)} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()} className="src" title={s.quote || undefined}>
+                  {hostname(s.url)}
+                  {s.page ? `, s. ${s.page}` : ""}
+                </a>
+              ))}
+            </dd>
+          </>
+        )}
+      </dl>
+      {explanation && <p className="sfc__expl">{explanation}</p>}
+      {ev.error && !ev.reasonSv && <p className="sfc__expl warn">{ev.error}</p>}
+
+      {active && (
+        <div className="sfc__detail" onClick={(e) => e.stopPropagation()}>
+          {ev.query && ev.computation && (
+            <>
+              <h4>Källa</h4>
+              <p className="small">
+                {ev.computation.tableLabel}{" "}
+                <span className="muted">
+                  ({ev.computation.sourceShort} {ev.computation.tableId.replace(/^[a-z]+:/, "")}
+                  {ev.computation.tableUpdated ? `, uppdaterad ${ev.computation.tableUpdated.slice(0, 10)}` : ""}, hämtad {ev.computation.retrievedAt.slice(0, 10)})
+                </span>
+              </p>
+              <p className="small sfc__links">
+                {sourceLinks(ev.computation).data && (
+                  <a href={sourceLinks(ev.computation).data!} target="_blank" rel="noreferrer noopener">
+                    Visa exakt de siffror som användes ↗
+                  </a>
+                )}
+                <a href={sourceLinks(ev.computation).table} target="_blank" rel="noreferrer noopener">
+                  Öppna tabellen hos {ev.computation.sourceShort} ↗
+                </a>
+              </p>
+              <h4>Beräkning</h4>
+              <ul className="small sfc__calc">
+                {ev.computation.traceSv.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+              <p className="small muted">Räknat av programkod ur cellerna ovan. Språkmodellen väljer bara tabell och celler; den räknar aldrig.</p>
+              {ev.query.reasoningSv && (
+                <p className="small">
+                  <span className="muted">Varför den här tabellen: </span>
+                  {ev.query.reasoningSv}
+                </p>
+              )}
+              {ev.query.metadataNotesSv.length > 0 && <p className="small muted">{ev.query.metadataNotesSv.join(" · ")}</p>}
+            </>
+          )}
+          {ev.query && !ev.computation && ev.query.reasoningSv && <p className="small">{ev.query.reasoningSv}</p>}
+          {ev.computation && !ev.query && (
+            <>
+              <h4>Beräkning</h4>
+              <ul className="small sfc__calc">
+                {ev.computation.traceSv.map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {ev.web && (
+            <>
+              <h4>Webbkontroll ({ev.web.model}, {ev.web.searches} sökningar, säkerhet {Math.round(ev.web.confidence * 100)} %)</h4>
+              <p className="small">{ev.web.summarySv}</p>
+              {ev.web.correctionSv && <p className="small">Rättelse: {ev.web.correctionSv}</p>}
+              <ul className="small sources">
+                {ev.web.sources.map((s) => (
+                  <li key={s.url} className={`stance--${s.stance}`}>
+                    <a href={quoteLink(s)} target="_blank" rel="noreferrer noopener">
+                      {s.title || hostname(s.url)}
+                      {s.page ? ` (s. ${s.page})` : ""}
+                    </a>{" "}
+                    <span className="muted">{hostname(s.url)}</span>
+                    {!s.retrieved && <span className="warn"> · inte från sökningen</span>}
+                    {s.quote && <blockquote>{s.quote}</blockquote>}
+                    {s.quote && s.quoteVerified === false && <span className="small warn">Citatet är sökmotorns utdrag ur sidan; modellens eget citat kunde inte hittas där.</span>}
+                    {!s.quote && s.retrieved && <span className="small warn">Inget citat kunde bekräftas på sidan.</span>}
+                  </li>
+                ))}
+              </ul>
+              <p className="small muted">Domen bygger på modellens läsning av sidorna ovan, inte på en beräkning. Granska källan innan du använder den.</p>
+            </>
+          )}
+          {ev.review && (
+            <>
+              <h4>Andra granskning ({ev.review.model})</h4>
+              <p className="small">
+                <b>{REVIEW_LABEL[ev.review.outcome]}</b>
+                {ev.review.outcome !== "bekräftad" && <> · den automatiska bedömningen var {VERDICT_LABEL[ev.review.originalVerdict].toLowerCase()}</>}. {ev.review.reasonSv}
+              </p>
+              {ev.review.fairReadingSv && <p className="small">Rimligaste läsning: {ev.review.fairReadingSv}</p>}
+              {ev.review.objectionsSv.length > 0 && (
+                <ul className="small">
+                  {ev.review.objectionsSv.map((o, i) => (
+                    <li key={i}>{o}</li>
+                  ))}
+                </ul>
+              )}
+              {ev.review.error && <p className="small warn">{ev.review.error}</p>}
+            </>
+          )}
+          {ev.comparison && ev.comparison.alternatives.length > 0 && (
+            <>
+              <h4>Siffran matchar i stället</h4>
+              <ul className="small">
+                {ev.comparison.alternatives.map((a, i) => (
+                  <li key={i}>
+                    {a.dimensionSv}: {a.label} = {formatSv(a.value, ev.computation!.resultUnit, 2)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {ev.comparison?.sensitivity && (
+            <>
+              <h4>Känslighet för startperiod</h4>
+              <table className="sfc__sens">
+                <tbody>
+                  {ev.comparison.sensitivity.map((s) => (
+                    <tr key={s.fromLabel} className={s.fromLabel === chosenFrom ? "is-chosen" : ""}>
+                      <td>{s.fromLabel}</td>
+                      <td>{formatSv(s.result, ev.computation!.resultUnit, 1)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+          {!ev.query && ev.candidates.length > 0 && (
+            <>
+              <h4>Kandidattabeller</h4>
+              <ul className="small">
+                {ev.candidates.slice(0, 6).map((t) => (
+                  <li key={t.id}>
+                    <span className="muted">{t.source}</span> {t.label}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <h4>Andra talare om samma uppgift</h4>
+          {related === null ? (
+            <p className="small muted">Hämtar…</p>
+          ) : related.length === 0 ? (
+            <p className="small muted">Inga andra kontrollerade påståenden om samma uppgift ännu.</p>
+          ) : (
+            <ul className="small related">
+              {related.map((r) => (
+                <li key={r.evidence.claim.claimId}>
+                  <VerdictPill ev={r.evidence} small />{" "}
+                  <Link href={`/?id=${encodeURIComponent(r.evidence.claim.speechId)}&claim=${r.evidence.claim.claimId}`}>
+                    {withoutParty(r.speaker)}
+                  </Link>{" "}
+                  <span className={`party party--${r.party}`}>{r.party}</span> <span className="muted">{r.date}</span>: ”{r.evidence.claim.numberText}” — {r.evidence.claim.quantitySv}
+                  {r.evidence.computation ? ` (${r.evidence.computation.sourceShort}: ${formatSv(r.evidence.computation.result, r.evidence.computation.resultUnit, 2)})` : ""}
+                  <span className="muted"> · {r.match === "cell" ? "samma tabellcell" : "samma storhet"}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {c.notesSv && <p className="small muted">Extraktorn: {c.notesSv}</p>}
+          <p className="small muted">
+            {c.extractorModel}
+            {ev.query ? ` · ${ev.query.plannerModel}` : ""} · {Math.round(ev.ms / 100) / 10} s · ${ev.cost.costUsd.toFixed(3)} · {c.claimId}
+          </p>
+
+          {/* One form per card: locally the reviewer's own label; on the published site, a reader's report. */}
+          {!onLabel && (
+            <>
+              <h4>Rapportera fel</h4>
+              <FeedbackForm claimId={c.claimId} speechId={c.speechId} />
+            </>
+          )}
+          {onLabel && <div className="sfc__label">
+            <h4>Din bedömning</h4>
+            <div className="sf__row">
+              <select value={lv} onChange={(e) => setLv(e.target.value)}>
+                <option value="">Bedömning…</option>
+                {VERDICTS.map((v) => (
+                  <option key={v} value={v}>
+                    {VERDICT_LABEL[v]}
+                  </option>
+                ))}
+              </select>
+              <select value={le} onChange={(e) => setLe(e.target.value)}>
+                <option value="">Feltyp (om fel)</option>
+                {(Object.keys(ERROR_LABEL) as ErrorType[]).map((t) => (
+                  <option key={t} value={t}>
+                    {ERROR_LABEL[t]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <textarea style={{ minHeight: 60 }} placeholder="Motivering med hänvisning till källan" value={lr} onChange={(e) => setLr(e.target.value)} />
+            <button className="btn btn--small" disabled={!lv} onClick={() => onLabel(c.claimId, lv, le, lr)}>
+              Spara bedömning
+            </button>
+          </div>}
+        </div>
+      )}
+    </div>
+  );
+}

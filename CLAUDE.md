@@ -1,0 +1,25 @@
+# siffror: notes for agents
+
+Read `DECISIONS.md` first: it records why things are the way they are, and lists open questions for AJ. Add a numbered entry when you change behaviour.
+
+## Map
+
+- `lib/pipeline.ts`: one speech → claims → evidence. Stages: `extract.ts` (LLM, quotes claims) → `numbers.ts` (parses the number phrase, no LLM) → `catalogue.ts` (BM25 table search) → `plan.ts` (LLM picks table and codes, all validated) → `stats.ts` / `scb.ts` / `pxweb1.ts` / `eurostat.ts` (cached, rate-limited fetches) → `compute.ts` → `compare.ts` (verdict, error-type probing). `webcheck.ts` is the trusted-web fallback; `review.ts` is the second check on every error.
+- `lib/sources.ts`: source registry (structured APIs and trusted web domains).
+- `lib/db.ts`: SQLite (runs, evidence, labels, pasted texts). `lib/riksdag.ts`: speeches.
+- `lib/keys.ts`, `lib/mode.ts`, `lib/feedback.ts`, `lib/sourceLinks.ts`, `lib/version.ts`: API-key checks, read-only mode (`SIFFROR_READONLY=1`), reader reports, links to source data, and verdict versions.
+- `app/api/*`: routes. `components/SiffrorApp.tsx` is the speech view (parallel check jobs, errors-only view), `ClaimCard.tsx` has the compact and full cards, `ClaimsPage.tsx` the database, `AboutPage.tsx` the Om page.
+- `scripts/`: CLI (ingest, catalogue, check, recheck, pilot, baseline, eval). `test/`: offline tests (`npm test`).
+
+## Rules
+
+- The LLM never does arithmetic or decides tolerances; code does.
+- The server never holds API keys: the browser sends `x-key-<provider>` headers, and the CLI reads the environment.
+- User-facing text is Swedish. Don't show model, cost or timing in the speech view; that belongs in `/claims`.
+- In read-only mode, nothing may call a model, serve a pasted text or write, except the rate-limited feedback route (`lib/feedback.ts`). Add a guard to any new route that does.
+- No verdict that accuses a speaker is published without the second check (`lib/review.ts`); a failed review withdraws the error.
+- Bump `PIPELINE_VERSION` (lib/version.ts) and note why there whenever a change can alter verdicts.
+- New arithmetic goes into `StatQuery` and `compute.ts` as a declared operation (see `complement`), never as a model-side calculation.
+- Next.js here is newer than your training data: see `AGENTS.md`.
+- litmus is a git dependency pinned to a commit (`package.json`). To use a litmus change: commit and push it there, then update the pin here and `npm install`. Don't edit `node_modules/litmus`.
+- Verify with `npx tsc --noEmit -p .` and `npm test` (both offline).

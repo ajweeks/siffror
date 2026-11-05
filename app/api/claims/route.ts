@@ -1,0 +1,20 @@
+import * as sdb from "@/lib/db";
+import { isTextId } from "@/lib/api";
+import { isReadOnly } from "@/lib/mode";
+import { presentRows } from "@/lib/version";
+import "@/lib/riksdag";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/** GET /api/claims?verdict=&topic=&party=&basis=&speech=&limit= → every claim's newest evidence with speech metadata. */
+export async function GET(req: Request) {
+  const p = new URL(req.url).searchParams;
+  const str = (k: string) => (p.get(k) ?? "").slice(0, 80) || undefined;
+  const all = sdb.listAllEvidence({ verdict: str("verdict"), topic: str("topic"), party: str("party"), basis: str("basis"), speechId: str("speech"), limit: Math.min(5000, Number(p.get("limit")) || 2000) });
+  // Pasted texts may be private notes: a published (read-only) site shows Riksdag speeches only.
+  const visible = isReadOnly() ? all.filter((r) => !isTextId(r.evidence.claim.speechId)) : all;
+  const rows = presentRows(visible, isReadOnly());
+  const labels = sdb.labelsFor(rows.map((r) => r.evidence.claim.claimId));
+  return Response.json({ claims: rows, labels, spend: sdb.spendSummary({ excludeTexts: isReadOnly() }) });
+}

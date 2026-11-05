@@ -1,0 +1,35 @@
+// Which version of the checking rules produced a verdict. Bump PIPELINE_VERSION whenever a change
+// can alter verdicts, and say what changed below. Verdicts below the minimum version are "stale":
+// they are not shown as errors, are hidden on the published site, and are listed by
+// `npm run recheck` for checking again.
+//
+// 1  everything before versions were recorded (evidence without `version`)
+// 2  second check on every error (review.ts), complement shares, 5 % margin,
+//    web accusations need a verbatim contradicting quote
+
+export const PIPELINE_VERSION = 2;
+
+/** The default minimum. Raise it, or set SIFFROR_MIN_VERSION, to retire older verdicts. */
+export const MIN_VALID_VERSION = 1;
+
+export function minValidVersion(): number {
+  const env = Number(process.env.SIFFROR_MIN_VERSION);
+  return Number.isInteger(env) && env > 0 ? env : MIN_VALID_VERSION;
+}
+
+/** Evidence written before versions were recorded is version 1. */
+export const versionOf = (ev: { version?: number }) => ev.version ?? 1;
+
+export const isStale = (ev: { version?: number }, min = minValidVersion()) => versionOf(ev) < min;
+
+/** Evidence as a response carries it: with `stale` set. */
+export const markStale = <T extends { version?: number }>(ev: T, min = minValidVersion()): T & { stale: boolean } => ({ ...ev, stale: isStale(ev, min) });
+
+/**
+ * Rows holding evidence, as a response carries them: each evidence marked stale, and on the
+ * published site (`drop`) stale ones left out, so an outdated verdict is never shown publicly.
+ */
+export function presentRows<R extends { evidence: { version?: number } }>(rows: R[], drop: boolean): R[] {
+  const min = minValidVersion();
+  return rows.filter((r) => !(drop && isStale(r.evidence, min))).map((r) => ({ ...r, evidence: markStale(r.evidence, min) }));
+}

@@ -1,0 +1,287 @@
+// Core records for "Stämmer siffrorna?": Riksdag speeches, the numerical claims extracted from
+// them, the SCB queries planned for each claim, and the evidence bundle a verdict rests on.
+// Field names that end in `Sv` hold Swedish text written for the viewer.
+
+export type Topic = "befolkning" | "arbetsmarknad" | "priser" | "annat";
+export const TOPICS: Topic[] = ["befolkning", "arbetsmarknad", "priser", "annat"];
+
+export type ClaimType = "level" | "absolute_change" | "percent_change" | "percentage_point_change" | "ratio" | "share" | "rank";
+export const CLAIM_TYPES: ClaimType[] = ["level", "absolute_change", "percent_change", "percentage_point_change", "ratio", "share", "rank"];
+
+export type Verdict = "stämmer" | "stämmer_ungefär" | "stämmer_inte" | "vilseledande" | "ej_kontrollerbar" | "annan_källa";
+export const VERDICTS: Verdict[] = ["stämmer", "stämmer_ungefär", "stämmer_inte", "vilseledande", "ej_kontrollerbar", "annan_källa"];
+
+export type ErrorType =
+  | "fel_värde"
+  | "fel_period"
+  | "fel_nämnare"
+  | "fel_population"
+  | "procent_procentenhet"
+  | "nominellt_reellt"
+  | "fel_definition"
+  | "vald_baslinje"
+  | "annan";
+
+/** Units a stated figure can carry after parsing. */
+export type Unit = "procent" | "procentenheter" | "antal" | "kronor" | "index" | "promille" | "gånger" | "annan";
+
+/** How the speaker qualified the number ("drygt 8 procent", "nästan en miljon"). */
+export type Modifier = "exakt" | "cirka" | "drygt" | "knappt" | "nästan" | "över" | "under" | "minst" | "högst";
+
+export interface Speech {
+  /** `${dokId}-${number}`: stable across downloads. */
+  id: string;
+  dokId: string;
+  rm: string;
+  dokNummer: string;
+  /** ISO date of the sitting. */
+  date: string;
+  heading: string;
+  activity: string;
+  number: string;
+  speaker: string;
+  party: string;
+  text: string;
+  intressentId: string;
+  relDokId: string;
+  replik: boolean;
+  /** Riksdagen's page for the speech. */
+  url: string;
+}
+
+/** A number as the speaker said it, parsed deterministically from the quoted phrase. */
+export interface StatedValue {
+  /** Normalised value in `unit` (so "1,2 miljoner" is 1200000 antal, "8,7 procent" is 8.7 procent). */
+  value: number;
+  unit: Unit;
+  /** The decimal place the speaker stated to: 1 for "8,7", 0 for "9", -3 for "1 200 000" said as "1,2 miljoner", 5 for "en halv miljon" (= 1 significant figure at 1e5). */
+  precisionExp: number;
+  modifier: Modifier;
+  /** For "mellan 8 och 9 procent" or "8-9 procent": the stated interval; `value` is its midpoint. */
+  range?: [number, number];
+  /** The phrase this was parsed from. */
+  text: string;
+}
+
+export interface Claim {
+  claimId: string;
+  speechId: string;
+  /** Verbatim span of the speech. */
+  quote: string;
+  charStart: number;
+  charEnd: number;
+  /** Verbatim number phrase inside the quote ("8,7 procent", "nästan en miljon"). */
+  numberText: string;
+  stated: StatedValue | null;
+  /** What's measured, as the speaker put it ("arbetslösheten"). */
+  quantitySv: string;
+  /** Who or what the figure covers ("ungdomar 15-24 år", "Sverige"). */
+  populationSv: string;
+  /** Period the figure refers to ("februari 2026", "2024"), as stated or implied. */
+  periodSv: string;
+  /** For changes: the start period ("sedan 2022", "jämfört med förra året"). */
+  comparisonPeriodSv: string;
+  claimType: ClaimType;
+  topic: Topic;
+  /** Whether this is a claim the pipeline could in principle check against SCB. */
+  eligible: boolean;
+  /** Why not, or other notes from the extractor, in Swedish. */
+  notesSv: string;
+  /** Terms the extractor suggests for finding the SCB table ("arbetslöshet AKU 15-74 år"). */
+  searchTermsSv: string[];
+  extractorModel: string;
+}
+
+export interface Selection {
+  variableCode: string;
+  valueCodes: string[];
+}
+
+/** Arithmetic the pipeline performs on fetched cells. */
+export type Operation = "level" | "absolute_change" | "percent_change" | "percentage_point_change" | "ratio" | "share" | "rank";
+
+export interface StatQuery {
+  tableId: string;
+  operation: Operation;
+  /**
+   * The cells to fetch. For `level`: exactly one cell. For change operations: one cell per
+   * period, with the time variable listing [from, to]. For `share` and `ratio`: the numerator
+   * cell, with `denominator` giving the denominator cell. For `rank`: `rankOver` names the
+   * variable to rank across (all its values are fetched) and `rankTarget` the value to place.
+   */
+  selection: Selection[];
+  denominator?: Selection[];
+  rankOver?: string;
+  rankTarget?: string;
+  /**
+   * Report 100 − the percentage instead (level or share of a percentage): "16 procent saknar
+   * behörighet" from a table of the share that has it. Computed by code like everything else.
+   */
+  complement?: boolean;
+  /** Notes from the table's metadata that affect the reading (price type, definition changes). */
+  metadataNotesSv: string[];
+  reasoningSv: string;
+  plannerModel: string;
+}
+
+/** One fetched cell with its coordinates spelled out. */
+export interface Cell {
+  /** variableCode → { code, label } */
+  coords: Record<string, { code: string; label: string }>;
+  value: number | null;
+  /** SCB's status marker when the value is missing or special ("..", "-"). */
+  status?: string;
+}
+
+export interface Computation {
+  tableId: string;
+  /** Which structured source the table comes from ("scb", "fohm", "eurostat"). */
+  sourceId: string;
+  sourceShort: string;
+  tableLabel: string;
+  /** Web page for the table in Statistikdatabasen. */
+  tableUrl: string;
+  /** The unit SCB gives for the content variable ("procent", "antal", "tusental"). */
+  scbUnit: string;
+  /** Multiplier applied to SCB's values to reach the claim's unit (1000 for "tusental" to "antal"). */
+  scale: number;
+  cells: Cell[];
+  result: number;
+  resultUnit: Unit;
+  /** The arithmetic, one step per line, in Swedish. */
+  traceSv: string[];
+  /** When SCB last updated the table, per its metadata. */
+  tableUpdated: string;
+  /** When the data was fetched (ISO). */
+  retrievedAt: string;
+  /** Request hashes of the cached SCB responses used. */
+  cacheKeys: string[];
+}
+
+export interface Alternative {
+  /** What was varied ("period", "ålder", "kön", "tabellinnehåll"). */
+  dimensionSv: string;
+  label: string;
+  value: number;
+}
+
+export interface Comparison {
+  verdict: Verdict;
+  errorType: ErrorType | null;
+  /** Computed − stated, in the claim's unit. */
+  diff: number;
+  /** |diff| / |computed|, or null when computed is 0. */
+  relDiff: number | null;
+  /** The tolerance that made it `stämmer`, in the claim's unit. */
+  tolerance: number;
+  /** The looser tolerance for `stämmer_ungefär`. */
+  looseTolerance: number;
+  /** True when SCB updated the table after the speech, so a revision could explain a mismatch. */
+  revisionPossible: boolean;
+  /** Other cells the stated figure matches better, if any (what the speaker may have meant). */
+  alternatives: Alternative[];
+  /** For trend claims: the same change computed from other start periods. */
+  sensitivity: { fromLabel: string; result: number }[] | null;
+  explanationSv: string;
+}
+
+export type Stage = "extracted" | "retrieving" | "planning" | "fetching" | "reviewing" | "done" | "error";
+
+export interface CandidateTable {
+  id: string;
+  source: string;
+  label: string;
+  score: number;
+}
+
+/** A verdict from the web-search fallback: the model's reading of trusted pages, not arithmetic. */
+export interface WebCheck {
+  model: string;
+  /** litmus verdict mapped to this app's set. */
+  verdict: Verdict;
+  summarySv: string;
+  correctionSv: string;
+  confidence: number;
+  searches: number;
+  sources: {
+    url: string;
+    title: string;
+    /** The page's own wording (see litmus verifyQuote), or "". */
+    quote: string;
+    stance: "supports" | "contradicts" | "context";
+    retrieved: boolean;
+    /** True when the model's quote was found word for word on the page. Absent in older runs. */
+    quoteVerified?: boolean;
+    /** For a PDF, the page the quote is on. */
+    page?: number | null;
+  }[];
+}
+
+/** The second check on a claim judged wrong (lib/review.ts). */
+export interface Review {
+  model: string;
+  /** bekräftad: the error stands. underkänd: a fair reading makes the speaker right. osäker: can't tell. */
+  outcome: "bekräftad" | "underkänd" | "osäker";
+  /** The pipeline's verdict before the review. */
+  originalVerdict: Verdict;
+  fairReadingSv: string;
+  objectionsSv: string[];
+  reasonSv: string;
+  /** Set when the review call failed (the error is then withdrawn). */
+  error?: string;
+}
+
+/** Everything a reviewer needs to audit one verdict. */
+export interface Evidence {
+  /** PIPELINE_VERSION of the rules that produced this (lib/version.ts); absent means 1. */
+  version?: number;
+  /** Set on responses, never stored: the version is below the minimum, so the verdict needs checking again. */
+  stale?: boolean;
+  claim: Claim;
+  stage: Stage;
+  candidates: CandidateTable[];
+  query: StatQuery | null;
+  computation: Computation | null;
+  comparison: Comparison | null;
+  /** Verdict when no query was possible (`ej_kontrollerbar`, `annan_källa`) or the pipeline failed. */
+  verdict: Verdict | null;
+  /** How the verdict was reached: computed from a table, read from trusted web pages, or neither. */
+  basis: "beräknad" | "webb" | "ingen";
+  web: WebCheck | null;
+  /** Present when the verdict accused the speaker and went to the second check. */
+  review?: Review | null;
+  reasonSv: string | null;
+  error: string | null;
+  cost: { inputTokens: number; outputTokens: number; costUsd: number };
+  ms: number;
+}
+
+/** Events streamed by the check route and printed by the CLI. */
+export type SiffrorEvent =
+  | { type: "speech"; speech: Speech }
+  | { type: "run"; runId: string }
+  | { type: "extracting"; passages: number }
+  | { type: "claim"; evidence: Evidence }
+  | { type: "error"; message: string }
+  | { type: "end" };
+
+export const VERDICT_LABEL: Record<Verdict, string> = {
+  stämmer: "Stämmer",
+  stämmer_ungefär: "Stämmer ungefär",
+  stämmer_inte: "Stämmer inte",
+  vilseledande: "Vilseledande",
+  ej_kontrollerbar: "Ej kontrollerbar",
+  annan_källa: "Annan källa",
+};
+
+export const ERROR_LABEL: Record<ErrorType, string> = {
+  fel_värde: "Fel värde",
+  fel_period: "Fel period",
+  fel_nämnare: "Fel nämnare",
+  fel_population: "Fel population",
+  procent_procentenhet: "Procent/procentenheter",
+  nominellt_reellt: "Nominellt/reellt",
+  fel_definition: "Fel definition",
+  vald_baslinje: "Vald baslinje",
+  annan: "Annat fel",
+};

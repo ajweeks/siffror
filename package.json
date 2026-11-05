@@ -1,0 +1,41 @@
+{
+  "name": "siffror",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stämmer siffrorna? Checks numerical claims in Riksdag speeches and other Swedish text against official statistics. Built on litmus.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "next dev -p 3001",
+    "build": "next build",
+    "start": "next start -p 3001",
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test \"test/*.test.ts\"",
+    "ingest": "tsx scripts/ingest.ts",
+    "catalogue": "tsx scripts/catalogue.ts",
+    "check": "tsx scripts/check.ts",
+    "pilot": "tsx scripts/pilot.ts",
+    "baseline": "tsx scripts/baseline.ts",
+    "eval": "tsx scripts/eval.ts",
+    "recheck": "tsx scripts/recheck.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.137.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@fontsource/ibm-plex-sans": "^5.3.0",
+    "better-sqlite3": "^13.0.3",
+    "fflate": "^0.8.2",
+    "litmus": "git+file:///home/ajweeks/code/fact-checker#5795a7e5fa16401e59104f45d6e087ee60f6b4f7",
+    "next": "^16.4.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

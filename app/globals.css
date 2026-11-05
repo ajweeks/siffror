@@ -1,0 +1,207 @@
+/* Base tokens and controls shared with litmus (copied, so the two apps stay independent). */
+/* litmus: an editorial "galley proof" look. Cool paper, ink text, one cobalt accent,
+   highlighter marks, and mono labels for everything that's metadata. */
+
+:root {
+  --bg: #f4f5f7;
+  --paper: #ffffff;
+  --side: #eaecf0;
+  --ink: #0d1117;
+  --text-2: #3a414c;
+  --muted: #6b7380;
+  --faint: #9aa1ad;
+  --rule: #dde1e7;
+  --accent: #3b5bcc;
+  --accent-soft: rgba(59, 91, 204, 0.08);
+  --on-accent: #ffffff;
+
+  /* Verdict colours, muted: readable as signals without shouting. */
+  --red: #b4474d;
+  --red-hl: rgba(180, 71, 77, 0.13);
+  --orange: #b0682f;
+  --orange-hl: rgba(176, 104, 47, 0.14);
+  --yellow: #8f7424;
+  --yellow-hl: rgba(190, 160, 70, 0.18);
+  --green: #3d7a5c;
+  --green-hl: rgba(61, 122, 92, 0.12);
+  --grey: #7d8592;
+  --grey-hl: rgba(125, 133, 146, 0.13);
+
+  /* The top bar keeps a dark background in both themes. */
+  --nav-bg: #1f2530;
+  --nav-fg: #f1f3f6;
+  --nav-fg-2: rgba(241, 243, 246, 0.7);
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --label-w: 64px;
+  --notes-w: 268px;
+  --gap: 28px;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1015;
+    --paper: #151920;
+    --side: #0a0c10;
+    --ink: #e9ecf1;
+    --text-2: #c3c9d3;
+    --muted: #8a93a1;
+    --faint: #5c6370;
+    --rule: #252b35;
+    --accent: #7b93ff;
+    --accent-soft: rgba(123, 147, 255, 0.12);
+    --on-accent: #0d1015;
+
+    --red: #d98589;
+    --red-hl: rgba(217, 133, 137, 0.16);
+    --orange: #d29a6c;
+    --orange-hl: rgba(210, 154, 108, 0.15);
+    --yellow: #cdb36a;
+    --yellow-hl: rgba(205, 179, 106, 0.15);
+    --green: #7fb898;
+    --green-hl: rgba(127, 184, 152, 0.13);
+    --grey: #9aa1ad;
+    --grey-hl: rgba(154, 161, 173, 0.14);
+
+    --nav-bg: #1a1f28;
+    --nav-fg: #e9ecf1;
+    --nav-fg-2: rgba(233, 236, 241, 0.68);
+
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.muted {
+  color: var(--muted);
+}
+.small {
+  font-size: 13px;
+}
+.warn {
+  color: var(--orange);
+}
+.accent {
+  color: var(--accent);
+}
+
+/* Mono metadata labels used throughout. */
+.turn__label,
+.sidebar__heading,
+.note__label,
+.verdict__label,
+.turn__footer,
+.meta,
+.pill,
+.dbtable th {
+  font-family: var(--mono);
+}
+
+/* ---------- buttons ---------- */
+
+.btn {
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 6px;
+  padding: 7px 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.btn--ghost {
+  background: transparent;
+  color: var(--ink);
+  border-color: var(--rule);
+}
+.btn--ghost:hover {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: var(--ink);
+}
+.btn--small {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--rule);
+}
+.link:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+.link:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.chip {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  border-radius: 4px;
+  padding: 1px 7px;
+  font-size: 12px;
+  margin: 2px 4px 2px 0;
+}
+.chip:hover {
+  border-color: var(--accent);
+}
+kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0 5px;
+  color: var(--muted);
+  margin-left: auto;
+}
+
+/* ---------- app shell ---------- */
+
+/* siffror-specific styles live in siffror.css */

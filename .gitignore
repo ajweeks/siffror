@@ -1,0 +1,16 @@
+node_modules/
+.env*
+!.env.example
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+*.log
+# raw Riksdag downloads, the statistics response cache and run outputs are reproducible
+data/raw/
+data/cache/
+data/scb/
+data/runs/
+data/pilot/*.log
+data/siffror.db*
+data/siffror-backup-*.db
