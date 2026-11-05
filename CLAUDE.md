@@ -21,5 +21,5 @@ Read `DECISIONS.md` first: it records why things are the way they are, and lists
 - Bump `PIPELINE_VERSION` (lib/version.ts) and note why there whenever a change can alter verdicts.
 - New arithmetic goes into `StatQuery` and `compute.ts` as a declared operation (see `complement`), never as a model-side calculation.
 - Next.js here is newer than your training data: see `AGENTS.md`.
-- litmus is a git dependency pinned to a commit (`package.json`). To use a litmus change: commit and push it there, then update the pin here and `npm install`. Don't edit `node_modules/litmus`.
+- litmus is a git dependency pinned to a release tag (`package.json`, now `v0.1.0`). To use a litmus change: commit it there, bump its `version` and tag it (`git tag -a v0.x.y`), then change the tag here and `npm install`. Don't edit `node_modules/litmus`.
 - Verify with `npx tsc --noEmit -p .` and `npm test` (both offline).

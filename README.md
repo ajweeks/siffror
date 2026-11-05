@@ -1,6 +1,6 @@
 # Stämmer siffrorna?
 
-Checks numerical claims in Riksdag speeches (or any pasted Swedish text) against official statistics. A model extracts the claims and picks the table; plain code fetches the cells, does the arithmetic and gives the verdict. A Next.js app on port 3001 that builds on [litmus](https://github.com/ajweeks/litmus) (`litmus/lib/*`: model providers, key handling, the web-search verifier and quote checking), pinned to a commit in `package.json`.
+Checks numerical claims in Riksdag speeches (or any pasted Swedish text) against official statistics. A model extracts the claims and picks the table; plain code fetches the cells, does the arithmetic and gives the verdict. A Next.js app on port 3001 that builds on [litmus](https://github.com/ajweeks/litmus) (`litmus/lib/*`: model providers, key handling, the web-search verifier and quote checking), pinned to a release tag in `package.json`.
 
 ```bash
 npm install
