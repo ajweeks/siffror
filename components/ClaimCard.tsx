@@ -401,10 +401,10 @@ export function ClaimCard({
 
           {/* One form per card: locally the reviewer's own label; on the published site, a reader's report. */}
           {!onLabel && (
-            <>
-              <h4>Rapportera fel</h4>
+            <details className="sfc__report">
+              <summary>Rapportera fel</summary>
               <FeedbackForm claimId={c.claimId} speechId={c.speechId} />
-            </>
+            </details>
           )}
           {onLabel && <div className="sfc__label">
             <h4>Din bedömning</h4>
