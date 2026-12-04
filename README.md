@@ -1,6 +1,20 @@
 # Stämmer siffrorna?
 
-Checks numerical claims in Riksdag speeches (or any pasted Swedish text) against official statistics. A model extracts the claims and picks the table; plain code fetches the cells, does the arithmetic and gives the verdict. A Next.js app on port 3001 that builds on [litmus](https://github.com/ajweeks/litmus) (`litmus/lib/*`: model providers, key handling, the web-search verifier and quote checking), pinned to a release tag in `package.json`.
+
+Fact-checks numerical claims in Swedish parlimentary (Riksdag) speeches against official statistics.
+An LLM extracts the claims made in each speech, de-duplicates them, searches SCB and other primary sources, and presents any mismatches.
+
+Built on [litmus](https://github.com/ajweeks/litmus).
+
+**Try it live:** [siffror.ajweeks.com](https://siffror.ajweeks.com)
+
+## How it works
+
+1. **Extract.** A model quotes each numerical claim word for word (the quote is checked against the speech) and says what it is about.
+2. **Find the table.** A keyword search over SCB's table catalogue (and Folkhälsomyndigheten, Konjunkturinstitutet and Eurostat) gives a shortlist. The model picks a table and the codes to query, and every code is checked against the table's metadata.
+3. **Compute.** Plain code fetches the cells and does the arithmetic (sums, shares, changes). The model never calculates, and never decides how close is close enough.
+4. **Compare.** Code gives the verdict: `stämmer`, `stämmer ungefär`, `stämmer inte`, `vilseledande`, `annan källa` (the figure comes from a source not covered here) or `ej kontrollerbar`. When a figure is wrong, it tests whether the speaker used the wrong year, population or measure.
+5. **Second check.** Before an error is shown, an independent review looks at it again. If the review doesn't confirm it, the error is withdrawn. Claims that no table covers can fall back to trusted web sources, and those verdicts are clearly marked as read on the web.
 
 ```bash
 npm install
@@ -21,6 +35,7 @@ npm test                       # offline
 
 ```bash
 npm run build && SIFFROR_READONLY=1 npm start
+./start.sh                     # the same, on 127.0.0.1:3001, behind the Cloudflare tunnel for siffror.ajweeks.com
 ```
 
 With `SIFFROR_READONLY=1` the check and label routes return 403, the pages hide keys, run buttons, the text tab and the labelling form, the list shows only checked speeches, and pasted texts are never served. The server needs `data/raw/` (the speeches) and `data/siffror.db` (the runs), or `SIFFROR_DATA_DIR` / `SIFFROR_DB_PATH` pointing at them. No API keys are needed.

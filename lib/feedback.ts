@@ -49,7 +49,13 @@ const SALT = crypto.randomBytes(16).toString("hex");
 const recent = new Map<string, number[]>();
 
 function clientKey(req: Request): string {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "okänd";
+  // Behind the Cloudflare tunnel CF-Connecting-IP is the visitor; the first X-Forwarded-For entry
+  // is whatever the client sent, so it only counts when there is no tunnel in front.
+  const ip =
+    req.headers.get("cf-connecting-ip")?.trim() ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip") ||
+    "okänd";
   return crypto.createHash("sha256").update(SALT + ip).digest("hex").slice(0, 32);
 }
 
