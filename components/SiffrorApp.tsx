@@ -6,11 +6,12 @@ import type { Provider } from "litmus/lib/providers";
 import { PROVIDERS } from "litmus/lib/providers";
 import { keyPlaceholder, keyProblemSv, missingKeyMessage } from "@/lib/keys";
 import { markSpans } from "@/lib/claimSpan";
-import type { Evidence, SiffrorEvent, Speech } from "@/lib/types";
-import { VERDICT_LABEL } from "@/lib/types";
+import type { Evidence, SiffrorEvent, Speech, TextKind } from "@/lib/types";
+import { TEXT_KIND_LABEL, TEXT_KINDS, VERDICT_LABEL } from "@/lib/types";
 import { dateSv, highlightParts, isProblem, loadModelSettings, loadSourceSettings, loadView, missingKeys, PARTIES, readNdjson, saveView, VERDICT_ORDER, verdictClass, verdictLabel, withoutParty, type ClaimView } from "@/lib/ui";
 import { CompactClaimCard, type Label } from "./ClaimCard";
 import { Nav } from "./Nav";
+import { SourceTag } from "./SourceTag";
 import { VerdictCounts } from "./VerdictPill";
 
 type Checked = { runId: string; createdAt: number; counts: Record<string, number> } | null;
@@ -120,7 +121,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
   const [missing, setMissing] = useState<Provider[]>([]);
   const [keyDraft, setKeyDraft] = useState("");
   const [keyError, setKeyError] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ text: "", speaker: "", party: "", date: "", heading: "" });
+  const [draft, setDraft] = useState({ text: "", speaker: "", party: "", date: "", heading: "", kind: "" as TextKind | "", outlet: "", url: "" });
 
   useEffect(() => {
     const refresh = () => setMissing(missingKeys());
@@ -255,7 +256,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
   const startText = async () => {
     const body = { ...draft };
     // The text moves into the job, which also stops a second click from checking it twice.
-    setDraft({ text: "", speaker: "", party: "", date: "", heading: "" });
+    setDraft({ text: "", speaker: "", party: "", date: "", heading: "", kind: "", outlet: "", url: "" });
     const accepted = await runCheck(body, titleOf(parseDraftSpeech(body)));
     // Refused before the server stored anything: give the text back unless a new one was started.
     if (!accepted) setDraft((d) => (d.text ? d : body));
@@ -448,6 +449,11 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
                       <span className="sf__heading">
                         <Hl text={s.heading} />
                       </span>
+                      {s.source && (
+                        <span className="sf__source">
+                          <SourceTag source={s.source} />
+                        </span>
+                      )}
                       <span className="sf__meta">
                         <Hl text={s.date} /> · {Math.round(s.chars / 100) / 10} k tecken
                       </span>
@@ -466,7 +472,21 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
             </>
           ) : (
             <>
-              <textarea placeholder="Klistra in ett anförande, mötesanteckningar eller annan svensk text…" value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+              <textarea placeholder="Klistra in en debattartikel, ett pressmeddelande, ett inlägg eller annan svensk text…" value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
+              <div className="sf__row">
+                <select aria-label="Typ av text" value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as TextKind | "" })}>
+                  <option value="">Typ av text…</option>
+                  {TEXT_KINDS.map((k) => (
+                    <option key={k} value={k}>
+                      {k === "privat" ? "Privat (visas inte publikt)" : TEXT_KIND_LABEL[k]}
+                    </option>
+                  ))}
+                </select>
+                <input placeholder="Publicerad i (tidning, parti, konto)" value={draft.outlet} onChange={(e) => setDraft({ ...draft, outlet: e.target.value })} />
+              </div>
+              <div className="sf__row">
+                <input type="url" placeholder="Länk till originalet" value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
+              </div>
               <div className="sf__row">
                 <input placeholder="Talare" value={draft.speaker} onChange={(e) => setDraft({ ...draft, speaker: e.target.value })} />
                 <input placeholder="Parti" value={draft.party} onChange={(e) => setDraft({ ...draft, party: e.target.value })} style={{ maxWidth: 70 }} />
@@ -475,10 +495,10 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
                 <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
                 <input placeholder="Rubrik" value={draft.heading} onChange={(e) => setDraft({ ...draft, heading: e.target.value })} />
               </div>
-              <button className="btn btn--primary" disabled={!draft.text.trim() || missing.length > 0} title={missing.length ? missingKeyMessage(missing) : undefined} onClick={startText}>
+              <button className="btn btn--primary" disabled={!draft.text.trim() || !draft.kind || missing.length > 0} title={missing.length ? missingKeyMessage(missing) : !draft.kind ? "Ange typ av text." : undefined} onClick={startText}>
                 Kontrollera siffrorna
               </button>
-              <p className="small muted">Datumet styr vilka perioder talaren kan ha känt till. Utan datum används dagens.</p>
+              <p className="small muted">Datumet styr vilka perioder talaren kan ha känt till. Utan datum används dagens. Texten och granskningen visas på den publika sidan, märkta med typen, om den inte är privat.</p>
             </>
           )}
         </aside>
@@ -504,12 +524,12 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
                     {withoutParty(speech.speaker)} {speech.party && speech.party !== "-" && <span className={`party party--${speech.party}`}>{speech.party}</span>}
                   </h1>
                   <div className="sf__sub">
-                    {speech.date} · {speech.heading}
+                    <SourceTag source={speech.source} riksdag={!speech.id.startsWith("txt_") && !speech.id.startsWith(PENDING) && !!speech.id} /> {speech.date} · {speech.heading}
                     {speech.url && (
                       <>
                         {" · "}
                         <a href={speech.url} target="_blank" rel="noreferrer noopener">
-                          Riksdagen ↗
+                          {speech.source ? "Originalet" : "Riksdagen"} ↗
                         </a>
                       </>
                     )}
@@ -522,6 +542,21 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
                   </button>
                 )}
               </header>
+              {speech.excerpt && (
+                <p className="sf__excerpt small">
+                  Utdrag: här visas bara de meningar som granskats. Texten tillhör {speech.source?.outlet || "sin upphovsperson"}
+                  {speech.url ? (
+                    <>
+                      {" "}
+                      och kan läsas i sin helhet i{" "}
+                      <a href={speech.url} target="_blank" rel="noreferrer noopener">
+                        originalet ↗
+                      </a>
+                    </>
+                  ) : null}
+                  .
+                </p>
+              )}
               <div className="sf__status">
                 {running && <span className="live">{passages ? `Läser ${passages} avsnitt…` : "Startar…"}{ordered.length > 0 && ` ${finished} av ${ordered.length} påståenden klara.`}</span>}
                 {!running && checkedAt && <span className="muted">Kontrollerad {dateSv(checkedAt)}.</span>}
@@ -652,7 +687,8 @@ function parseDraftSpeech(body: Record<string, unknown>): Speech {
     intressentId: "",
     relDokId: "",
     replik: false,
-    url: "",
+    url: str(body.url, ""),
+    ...(typeof body.kind === "string" && body.kind ? { source: { kind: body.kind as TextKind, outlet: str(body.outlet, "") } } : {}),
   };
 }
 

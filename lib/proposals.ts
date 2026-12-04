@@ -16,7 +16,7 @@ import { tokenize } from "./catalogue";
 import { judge, toComputedUnit } from "./compare";
 import { structured, type LlmUsage } from "./llm";
 import { formatStatedSv, formatSv, parseSwedishNumber } from "./numbers";
-import { PARTIES } from "./riksdag";
+import { PARTIES, sessionOf } from "./riksdag";
 import { cachedCall } from "./stats";
 import { RIKSDAGEN_DOCUMENTS } from "./sources";
 import type { Claim, Comparison, ProposalCheck, ProposalDocument, Speech, Verdict } from "./types";
@@ -25,23 +25,23 @@ const SOURCE = RIKSDAGEN_DOCUMENTS.id;
 
 // ---------- riksmöten ----------
 
-/** The Riksdag session a date falls in. Sessions open in September: 2025-09-10 is "2025/26". */
-export function riksmote(date: string): string {
-  const y = Number(date.slice(0, 4));
-  const m = Number(date.slice(5, 7));
-  const start = m >= 9 ? y : y - 1;
-  return `${start}/${String((start + 1) % 100).padStart(2, "0")}`;
-}
+/** The Riksdag session a date falls in (see sessionOf in riksdag.ts). */
+export const riksmote = sessionOf;
 
 export const previousRiksmote = (rm: string) => riksmote(`${Number(rm.slice(0, 4)) - 1}-09-15`);
 
 /**
  * Parties whose proposals are the government's, so propositions are searched for them too. Only
- * spans we know: the Tidö government from October 2022 to the 2026 election (SD negotiated its
- * budgets). Outside a known span propositions are searched for every party and the model reads
- * whose proposal a document states.
+ * spans we know. The Tidö government (M, KD, L; SD negotiated its budgets) took office in October
+ * 2022 and stayed on as caretaker after the 2026 election until the new government took office on
+ * 4 December 2026: M, C, KD and L, without SD (regeringsförklaringen, HE0928). Its span runs to the
+ * 2030 election. Outside a known span propositions are searched for every party and the model
+ * reads whose proposal a document states.
  */
-const GOVERNMENTS: { from: string; to: string; parties: string[] }[] = [{ from: "2022-10-18", to: "2026-09-13", parties: ["M", "KD", "L", "SD"] }];
+const GOVERNMENTS: { from: string; to: string; parties: string[] }[] = [
+  { from: "2022-10-18", to: "2026-12-03", parties: ["M", "KD", "L", "SD"] },
+  { from: "2026-12-04", to: "2030-09-08", parties: ["M", "C", "KD", "L"] },
+];
 
 export function searchPropositions(proposer: string, date: string): boolean {
   if (proposer === "regeringen") return true;

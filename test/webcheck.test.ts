@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseSwedishNumber } from "../lib/numbers";
-import type { Speech } from "../lib/types";
-import { isTextItself, sourceFigureVerdict } from "../lib/webcheck";
+import type { Claim, Speech } from "../lib/types";
+import { isTextItself, settleWebVerdict, sourceFigureVerdict } from "../lib/webcheck";
 
 const pasted: Speech = {
   id: "file-kompetens_txt", dokId: "", rm: "", dokNummer: "", date: "2026-01-22", heading: "Vi ger vården en kompetensmiljard (Aftonbladet)", activity: "", number: "",
@@ -32,5 +32,30 @@ describe("the web source's figure, judged by code", () => {
   });
   it("does nothing without a marked figure", () => {
     assert.equal(sourceFigureVerdict(parseSwedishNumber("8,7 procent"), "SCB anger 8,7 procent."), null);
+  });
+});
+
+describe("settling a web verdict", () => {
+  const speech = { ...pasted, id: "HD0953-41", dokId: "HD0953", heading: "Kommunikationer" };
+  const claim = { stated: parseSwedishNumber("1 700"), kind: "statistik" } as Claim;
+  const page = (stance: "supports" | "contradicts" | "context", quoteVerified = false) => ({ url: "https://bransch.trafikverket.se/aktuellt/vaxlar", title: "Växlar", quote: quoteVerified ? "106 växlar byttes ut 2025." : "", stance, retrieved: true, quoteVerified });
+  const settle = (verdict: string, confidence: number, sources: ReturnType<typeof page>[], summary = "Trafikverket: **106 växlar** byttes ut 2025.") =>
+    settleWebVerdict({ verdict, summary, confidence }, sources, claim, speech, ["trafikverket.se"]).verdict;
+
+  it("calls a claim disputed when a trusted source disagrees but the quote isn't verified", () => {
+    assert.equal(settle("refuted", 0.6, [page("contradicts")]), "ifrågasatt");
+  });
+  it("keeps an error that meets the bar", () => {
+    assert.equal(settle("refuted", 0.9, [page("contradicts", true)]), "stämmer_inte");
+  });
+  it("says nothing when the reader is unsure", () => {
+    assert.equal(settle("refuted", 0.4, [page("contradicts")]), "ej_kontrollerbar");
+  });
+  it("disputes a lenient reading when code finds the figures far apart", () => {
+    assert.equal(settle("partially_supported", 0.6, [page("supports")]), "ifrågasatt");
+  });
+  it("never disputes on the checked text itself", () => {
+    const own = { ...page("contradicts"), url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/protokoll/x_hd0953/" };
+    assert.equal(settleWebVerdict({ verdict: "refuted", summary: "**106 växlar**", confidence: 0.6 }, [own], claim, speech, ["riksdagen.se"]).verdict, "ej_kontrollerbar");
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { Evidence } from "@/lib/types";
+import type { Evidence, TextSource } from "@/lib/types";
 import { VERDICT_LABEL } from "@/lib/types";
 import { BASIS_LABEL, PARTIES, TOPIC_LABEL, VERDICT_ORDER, withoutParty } from "@/lib/ui";
 import type { SpendSummary } from "@/lib/db";
@@ -20,6 +20,7 @@ interface Row {
   date: string;
   heading: string;
   url: string;
+  source?: TextSource;
 }
 
 export function ClaimsPage({ readOnly = false }: { readOnly?: boolean }) {
@@ -240,7 +241,7 @@ export function ClaimsPage({ readOnly = false }: { readOnly?: boolean }) {
               ev={r.evidence}
               active={active === r.evidence.claim.claimId}
               label={labels.get(r.evidence.claim.claimId)}
-              showSpeaker={{ speaker: withoutParty(r.speaker) || "Okänd talare", party: r.party, date: r.date, speechId: r.evidence.claim.speechId }}
+              showSpeaker={{ speaker: withoutParty(r.speaker) || "Okänd talare", party: r.party, date: r.date, speechId: r.evidence.claim.speechId, source: r.source }}
               onSelect={setActive}
               onLabel={readOnly ? undefined : saveLabel}
             />

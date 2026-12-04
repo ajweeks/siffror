@@ -1,4 +1,4 @@
-// Read-only mode: the routes that run models or write refuse, and pasted texts stay private.
+// Read-only mode: the routes that run models or write refuse, and texts marked private stay private.
 // Uses a throwaway database, so it runs offline and leaves data/ alone.
 
 import assert from "node:assert/strict";
@@ -14,10 +14,18 @@ const post = (body: unknown) => new Request("http://x/api", { method: "POST", he
 
 describe("read-only mode", () => {
   let textId = "";
+  let oldTextId = "";
+  let articleId = "";
   before(async () => {
     const sdb = await import("../lib/db");
+    const text = (id: string, extra: object) => sdb.saveText({ id, dokId: "", rm: "", dokNummer: "", date: "2026-01-01", heading: "Rubrik", activity: "", number: "", speaker: "X", party: "-", text: "Text.", intressentId: "", relDokId: "", replik: false, url: "", ...extra });
     textId = sdb.newId("txt");
-    sdb.saveText({ id: textId, dokId: "", rm: "", dokNummer: "", date: "2026-01-01", heading: "Privat", activity: "", number: "", speaker: "X", party: "-", text: "Hemligt.", intressentId: "", relDokId: "", replik: false, url: "" });
+    text(textId, { source: { kind: "privat", outlet: "" } });
+    // Saved before texts had a kind: private, as they were then.
+    oldTextId = sdb.newId("txt");
+    text(oldTextId, {});
+    articleId = sdb.newId("txt");
+    text(articleId, { source: { kind: "debattartikel", outlet: "Aftonbladet" } });
     process.env.SIFFROR_READONLY = "1";
   });
   after(() => {
@@ -32,10 +40,27 @@ describe("read-only mode", () => {
     assert.equal((await labels.POST(post({ claimId: "c_0123456789abcdef", verdict: "stämmer" }))).status, 403);
   });
 
-  it("hides pasted texts", async () => {
+  it("shows debate articles but hides private texts", async () => {
+    const sdb = await import("../lib/db");
     const speech = await import("../app/api/speeches/[id]/route");
-    const res = await speech.GET(new Request("http://x"), { params: Promise.resolve({ id: textId }) });
+    const get = (id: string) => speech.GET(new Request("http://x"), { params: Promise.resolve({ id }) });
+    const article = await get(articleId);
+    assert.equal(article.status, 200);
+    // Only checked sentences are quoted; with no run, nothing of the article is served.
+    const body = (await article.json()) as { speech: { text: string; excerpt?: boolean } };
+    assert.equal(body.speech.excerpt, true);
+    assert.equal(body.speech.text, "");
+    const release = sdb.newId("txt");
+    sdb.saveText({ id: release, dokId: "", rm: "", dokNummer: "", date: "2026-01-01", heading: "Rubrik", activity: "", number: "", speaker: "S", party: "S", text: "Hela pressmeddelandet.", intressentId: "", relDokId: "", replik: false, url: "", source: { kind: "pressmeddelande", outlet: "S" } });
+    const whole = (await (await get(release)).json()) as { speech: { text: string; excerpt?: boolean } };
+    assert.equal(whole.speech.text, "Hela pressmeddelandet.");
+    assert.equal(whole.speech.excerpt, undefined);
+    assert.equal((await get(oldTextId)).status, 404);
+    const res = await get(textId);
     assert.equal(res.status, 404);
+    const list = await import("../app/api/speeches/route");
+    const ids = ((await (await list.GET(new Request("http://x/api/speeches?q=Rubrik"))).json()) as { speeches: { id: string }[] }).speeches.map((s) => s.id);
+    assert.ok(ids.includes(articleId) && !ids.includes(textId) && !ids.includes(oldTextId), ids.join(","));
     delete process.env.SIFFROR_READONLY;
     const open = await speech.GET(new Request("http://x"), { params: Promise.resolve({ id: textId }) });
     assert.equal(open.status, 200);

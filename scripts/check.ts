@@ -2,8 +2,12 @@
 //   npx tsx scripts/check.ts <speech id>          e.g. HD0912-34
 //   npx tsx scripts/check.ts --random <seed>      a random member speech
 //   npx tsx scripts/check.ts --search "Pehrson"   list matching speeches
-//   npx tsx scripts/check.ts --file notes.txt     any Swedish text (speaker/date from --speaker/--date)
+//   npx tsx scripts/check.ts --file a.txt --kind debattartikel [--outlet Aftonbladet] [--url …]
+//                                                 any other text; --kind is one of TEXT_KINDS
+//                                                 (privat is never shown on the public site);
+//                                                 speaker/party/date/heading from flags
 // Options: --extractor <model> --planner <model> --reviewer <model|none> --json (print the bundle only)
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { dataDir } from "../lib/paths";
@@ -13,8 +17,8 @@ import { formatSv } from "../lib/numbers";
 import { checkSpeech } from "../lib/pipeline";
 import { DEFAULT_REVIEWER } from "../lib/review";
 import { getSpeech, sampleSpeeches, searchSpeeches } from "../lib/riksdag";
-import type { Evidence, Speech } from "../lib/types";
-import { ERROR_LABEL, VERDICT_LABEL } from "../lib/types";
+import type { Evidence, Speech, TextKind } from "../lib/types";
+import { ERROR_LABEL, TEXT_KINDS, VERDICT_LABEL } from "../lib/types";
 
 const RUNS_DIR = path.join(dataDir(), "runs");
 export const DEFAULT_EXTRACTOR = "claude-sonnet-5-5";
@@ -28,7 +32,7 @@ function flag(name: string): string | null {
 export function printEvidence(ev: Evidence) {
   const c = ev.claim;
   const v = ev.verdict ? VERDICT_LABEL[ev.verdict] : ev.stage;
-  console.log(`\n■ ${v.toUpperCase()}${ev.comparison?.errorType && (ev.verdict === "stämmer_inte" || ev.verdict === "vilseledande") ? ` (${ERROR_LABEL[ev.comparison.errorType]})` : ""}${ev.review && ev.review.outcome !== "bekräftad" ? ` (fel tillbakadraget vid granskningen, var ${ev.review.originalVerdict})` : ""}${ev.basis === "webb" ? " [läst på webben]" : ev.basis === "dokument" ? ` [riksdagsdokument, ${ev.proposal?.found?.designation.split(",")[0]}]` : ev.basis === "beräknad" ? ` [beräknad, ${ev.computation?.sourceShort}]` : ""}`);
+  console.log(`\n■ ${v.toUpperCase()}${ev.comparison?.errorType && (ev.verdict === "stämmer_inte" || ev.verdict === "vilseledande") ? ` (${ERROR_LABEL[ev.comparison.errorType]})` : ""}${ev.review && ev.review.outcome !== "bekräftad" && ev.verdict !== ev.review.originalVerdict ? ` (${ev.verdict === "ifrågasatt" ? "nedgraderat" : "fel tillbakadraget"} vid granskningen, var ${ev.review.originalVerdict})` : ""}${ev.basis === "webb" ? " [läst på webben]" : ev.basis === "dokument" ? ` [riksdagsdokument, ${ev.proposal?.found?.designation.split(",")[0]}]` : ev.basis === "beräknad" ? ` [beräknad, ${ev.computation?.sourceShort}]` : ""}`);
   console.log(`  "${c.quote}"`);
   console.log(`  Tal: ${c.numberText}${c.stated ? ` → ${formatSv(c.stated.value, c.stated.unit, 2)} [${c.stated.modifier}]` : " (kunde inte tolkas)"} | ${c.quantitySv} | ${c.populationSv} | ${c.periodSv}${c.comparisonPeriodSv ? ` (från ${c.comparisonPeriodSv})` : ""} | ${c.claimType} | ${c.topic}`);
   if (!c.eligible) console.log(`  Ej kontrollerbar enligt extraktorn: ${c.notesSv}`);
@@ -59,8 +63,14 @@ async function main() {
   const seed = flag("--random");
   if (file) {
     const text = fs.readFileSync(file, "utf8");
+    const kind = flag("--kind") as TextKind | null;
+    if (!kind || !TEXT_KINDS.includes(kind)) {
+      console.error(`--kind is required with --file: ${TEXT_KINDS.join(", ")} (privat is never shown on the public site)`);
+      process.exit(1);
+    }
     speech = {
-      id: `file-${path.basename(file).replace(/\W+/g, "_")}`,
+      // A pasted-text id, as the web app makes them, so the run opens there; the same text keeps its id.
+      id: `txt_${crypto.createHash("sha256").update(text).digest("hex").slice(0, 16)}`,
       dokId: "",
       rm: "",
       dokNummer: "",
@@ -74,7 +84,8 @@ async function main() {
       intressentId: "",
       relDokId: "",
       replik: false,
-      url: "",
+      url: flag("--url") ?? "",
+      source: { kind, outlet: flag("--outlet") ?? "" },
     };
   } else if (seed !== null) {
     speech = sampleSpeeches(1, Number(seed) || 1)[0] ?? null;

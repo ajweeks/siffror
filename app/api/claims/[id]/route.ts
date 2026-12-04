@@ -1,6 +1,5 @@
 import { jsonError } from "litmus/lib/api";
 import * as sdb from "@/lib/db";
-import { isTextId } from "@/lib/api";
 import { isReadOnly } from "@/lib/mode";
 import { isStale, markStale, presentRows } from "@/lib/version";
 import "@/lib/riksdag";
@@ -13,7 +12,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const { id } = await ctx.params;
   if (!/^c_[a-f0-9]{16}$/.test(id)) return jsonError("Ogiltigt claim-id.", 400);
   const evidence = sdb.latestEvidenceFor(id);
-  const hidden = (speechId: string) => isReadOnly() && isTextId(speechId);
+  const privateTexts = isReadOnly() ? sdb.privateTextIds() : new Set<string>();
+  const hidden = (speechId: string) => privateTexts.has(speechId);
   if (!evidence || hidden(evidence.claim.speechId) || (isReadOnly() && isStale(evidence))) return jsonError("Påståendet finns inte.", 404);
   const related = presentRows(
     sdb.crossReferences(evidence).filter((r) => !hidden(r.evidence.claim.speechId)),

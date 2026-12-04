@@ -64,15 +64,16 @@ const empty = (claim: Claim): Evidence => ({
 });
 
 /**
- * When no table settled the claim, let the web fallback read trusted pages. Runs for claims the
- * extractor thought checkable but no table covered, and for claims with another likely source.
+ * When no table settled the claim, let the web fallback read trusted pages. Runs only for claims
+ * the extractor thought checkable: no table covered them, or another official source publishes them.
  */
 async function tryWeb(ev: Evidence, speech: Speech, opts: PipelineOptions) {
   const sources = opts.sources ?? DEFAULT_SOURCE_SETTINGS;
   if (!sources.webFallback || !sources.webDomains.length || !ev.claim.stated) return;
   if (ev.verdict !== "ej_kontrollerbar" && ev.verdict !== "annan_källa") return;
-  // Claims the extractor found too vague to carry a quantity stay unchecked.
-  if (!ev.claim.eligible && !/källa|myndighet|verket|rådet|kassan|banken|budget|regering|skolverk|socialstyrelse|brå|eurostat|oecd/i.test(ev.claim.notesSv)) return;
+  // Claims the extractor set aside (targets, the speaker's own calculations, anecdotes, polls, rule
+  // amounts) stay unchecked: the extractor keeps figures other official sources publish eligible.
+  if (!ev.claim.eligible) return;
   try {
     const { web, cost } = await webCheck(opts.llm, opts.plannerModel, ev.claim, speech, sources.webDomains);
     ev.cost = addLlmUsage(ev.cost, cost);
@@ -156,8 +157,6 @@ export async function checkClaim(claim: Claim, speech: Speech, opts: PipelineOpt
   try {
     if (!claim.eligible) {
       Object.assign(ev, ineligibleVerdict(claim));
-      await tryWeb(ev, speech, opts);
-      await reviewed();
       stage("done");
       return ev;
     }

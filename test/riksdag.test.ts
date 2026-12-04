@@ -54,3 +54,15 @@ describe("splitPassages", () => {
     assert.deepEqual(splitPassages("Kort.", 100), [{ text: "Kort.", offset: 0 }]);
   });
 });
+
+describe("sessions", () => {
+  it("reads the session from a speech id", async () => {
+    const { sessionOfId, sessionOf, recentSessions } = await import("../lib/riksdag");
+    assert.equal(sessionOfId("HD0912-34"), "2025/26");
+    assert.equal(sessionOfId("HE0928-1"), "2026/27");
+    assert.equal(sessionOfId("HA091-5"), "2022/23");
+    assert.equal(sessionOfId("txt_0123456789abcdef"), null);
+    assert.equal(sessionOf("2026-12-04"), "2026/27");
+    assert.deepEqual(recentSessions("2026-12-04"), ["2022/23", "2023/24", "2024/25", "2025/26", "2026/27"]);
+  });
+});

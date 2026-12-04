@@ -16,8 +16,14 @@
 //    judges the source's figure at the usual margins (the stricter of reader and code wins);
 //    "öre" is a unit (75 öre = 0,75 kronor); the starting value of a proposed change ("från 7,4
 //    miljarder till 4") is not checked as the proposal; document search widens when it finds nothing
+// 6  claims the extractor sets aside are never read on the web (a keyword in the extractor's notes
+//    used to let some through: "åtta år" of government got "stämmer")
+// 7  "ifrågasatt": a web check where a trusted source disagrees but the accusation bar isn't met
+//    gives "ifrågasatt" (was "ej_kontrollerbar" or "annan_källa"), after the second check;
+//    governments coded after the 2026 election (Tidö as caretaker to 2026-12-03, then M, C, KD, L),
+//    which changes whose proposals are searched in propositions
 
-export const PIPELINE_VERSION = 5;
+export const PIPELINE_VERSION = 7;
 
 /** The default minimum. Raise it, or set SIFFROR_MIN_VERSION, to retire older verdicts. */
 export const MIN_VALID_VERSION = 1;

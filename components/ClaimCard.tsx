@@ -4,12 +4,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { numberInQuote } from "@/lib/claimSpan";
 import { formatStatedSv, formatSv } from "@/lib/numbers";
-import type { ErrorType, Evidence, Verdict, WebCheck } from "@/lib/types";
+import type { ErrorType, Evidence, TextSource, Verdict, WebCheck } from "@/lib/types";
 import { isHttpUrl, withTextFragment } from "litmus/lib/links";
 import { ERROR_LABEL, VERDICT_LABEL, VERDICTS } from "@/lib/types";
 import { BASIS_LABEL, TOPIC_LABEL, TYPE_LABEL, verdictClass, withoutParty } from "@/lib/ui";
 import { sourceLinks } from "@/lib/sourceLinks";
 import { FeedbackForm } from "./FeedbackForm";
+import { SourceTag } from "./SourceTag";
 import { VerdictPill } from "./VerdictPill";
 
 export interface Label {
@@ -172,7 +173,7 @@ export function ClaimCard({
   active: boolean;
   label: Label | undefined;
   /** For the claims page: who said it. */
-  showSpeaker?: { speaker: string; party: string; date: string; speechId: string };
+  showSpeaker?: { speaker: string; party: string; date: string; speechId: string; source?: TextSource };
   onSelect: (id: string | null) => void;
   /** Omitted in read-only mode, which hides the form. */
   onLabel?: (claimId: string, verdict: string, errorType: string, rationale: string) => void;
@@ -225,9 +226,9 @@ export function ClaimCard({
       </div>
       {showSpeaker && (
         <div className="sfc__who">
-          {withoutParty(showSpeaker.speaker)} <span className={`party party--${showSpeaker.party}`}>{showSpeaker.party}</span> <span className="muted">{showSpeaker.date}</span>
+          {withoutParty(showSpeaker.speaker)} <span className={`party party--${showSpeaker.party}`}>{showSpeaker.party}</span> <SourceTag source={showSpeaker.source} /> <span className="muted">{showSpeaker.date}</span>
           <Link className="sfc__back" href={`/?id=${encodeURIComponent(showSpeaker.speechId)}&claim=${c.claimId}`} onClick={(e) => e.stopPropagation()}>
-            ← Läs påståendet i anförandet
+            ← Läs påståendet i {showSpeaker.source ? "texten" : "anförandet"}
           </Link>
         </div>
       )}
@@ -397,7 +398,7 @@ export function ClaimCard({
               <h4>Andra granskning ({ev.review.model})</h4>
               <p className="small">
                 <b>{REVIEW_LABEL[ev.review.outcome]}</b>
-                {ev.review.outcome !== "bekräftad" && <> · den automatiska bedömningen var {VERDICT_LABEL[ev.review.originalVerdict].toLowerCase()}</>}. {ev.review.reasonSv}
+                {ev.review.outcome !== "bekräftad" && ev.verdict !== ev.review.originalVerdict && <> · den automatiska bedömningen var {VERDICT_LABEL[ev.review.originalVerdict].toLowerCase()}</>}. {ev.review.reasonSv}
               </p>
               {ev.review.fairReadingSv && <p className="small">Rimligaste läsning: {ev.review.fairReadingSv}</p>}
               {ev.review.objectionsSv.length > 0 && (

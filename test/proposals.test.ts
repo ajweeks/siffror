@@ -44,12 +44,17 @@ describe("riksmöten", () => {
     assert.equal(riksmote("1999-12-01"), "1999/00");
     assert.equal(previousRiksmote("2025/26"), "2024/25");
   });
-  it("searches propositions for the government's parties in the Tidö period only", () => {
+  it("searches propositions for the parties in government on the speech date", () => {
     assert.equal(searchPropositions("M", "2025-12-02"), true);
     assert.equal(searchPropositions("S", "2025-12-02"), false);
     assert.equal(searchPropositions("regeringen", "2025-12-02"), true);
-    // After the 2026 election the government isn't known here, so propositions are searched for all.
-    assert.equal(searchPropositions("S", "2026-11-01"), true);
+    // The Tidö government as caretaker after the 2026 election, then M, C, KD and L.
+    assert.equal(searchPropositions("SD", "2026-11-01"), true);
+    assert.equal(searchPropositions("C", "2026-11-01"), false);
+    assert.equal(searchPropositions("C", "2026-12-04"), true);
+    assert.equal(searchPropositions("SD", "2026-12-04"), false);
+    // Before 2022 no government is coded, so propositions are searched for all.
+    assert.equal(searchPropositions("S", "2021-11-01"), true);
   });
   it("normalizes the extractor's proposer", () => {
     assert.equal(normalizeProposer("v"), "V");

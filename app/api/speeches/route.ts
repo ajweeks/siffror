@@ -1,6 +1,7 @@
-import { isTextId } from "@/lib/api";
 import * as sdb from "@/lib/db";
-import { PARTIES, searchSpeeches } from "@/lib/riksdag";
+import { isReadOnly } from "@/lib/mode";
+import { matchesFilter, PARTIES, searchSpeeches, type SpeechFilter } from "@/lib/riksdag";
+import { isPublicSpeech } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
   const checked = sdb.checkedSummary();
   // Applied inside the search, so "only checked" finds checked speeches beyond the first page.
   const onlyChecked = p.get("checked") === "1";
-  const speeches = searchSpeeches({
+  const filter: SpeechFilter = {
     q: (p.get("q") ?? "").slice(0, 200),
     parties,
     date: /^[\d-]*$/.test(date) && date ? date : undefined,
@@ -29,9 +30,13 @@ export async function GET(req: Request) {
     to: ISO_DATE.test(to) ? to : undefined,
     where: onlyChecked ? (s) => checked.has(s.id) : undefined,
     limit,
-  });
+  };
+  // Other texts (debate articles, press releases) sit in the same list, marked by their kind;
+  // private ones only locally.
+  const texts = sdb.listTexts().filter((t) => (!isReadOnly() || isPublicSpeech(t)) && matchesFilter(t, filter));
+  const speeches = [...searchSpeeches(filter), ...texts].sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
   const out = speeches.map(({ text, ...rest }) => ({ ...rest, chars: text.length, checked: checked.get(rest.id) ?? null }));
-  // Pasted texts never appear in this list, so they don't count.
-  const checkedCount = [...checked.keys()].filter((id) => !isTextId(id)).length;
+  const hidden = isReadOnly() ? sdb.privateTextIds() : new Set<string>();
+  const checkedCount = [...checked.keys()].filter((id) => !hidden.has(id)).length;
   return Response.json({ speeches: out, checkedCount });
 }

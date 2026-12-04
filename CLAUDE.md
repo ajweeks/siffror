@@ -6,7 +6,7 @@ Read `DECISIONS.md` first: it records why things are the way they are, and lists
 
 - `lib/pipeline.ts`: one speech → claims → evidence. Stages: `extract.ts` (LLM, quotes claims) → `numbers.ts` (parses the number phrase, no LLM) → `catalogue.ts` (BM25 table search) → `plan.ts` (LLM picks table and codes, all validated) → `stats.ts` / `scb.ts` / `pxweb1.ts` / `eurostat.ts` (cached, rate-limited fetches) → `compute.ts` → `compare.ts` (verdict, error-type probing). `webcheck.ts` is the trusted-web fallback; `review.ts` is the second check on every error. Proposal claims ("de vill skära ned 10 miljarder", `kind: "förslag"`) skip the tables: `proposals.ts` searches the proposer's motions and propositions, then the web fallback reads the party's own site.
 - `lib/sources.ts`: source registry (structured APIs and trusted web domains).
-- `lib/db.ts`: SQLite (runs, evidence, labels, pasted texts). `lib/riksdag.ts`: speeches.
+- `lib/db.ts`: SQLite (runs, evidence, labels, other texts). `lib/riksdag.ts`: speeches from every recent session (2022/23 to today's; the id names the session). Other texts (debate articles, press releases, posts) carry `source.kind` and are shown with that label; the published site shows them only as excerpts of the checked sentences (`lib/excerpt.ts`), except press releases and posts (`FULL_TEXT_KINDS`).
 - `lib/keys.ts`, `lib/mode.ts`, `lib/feedback.ts`, `lib/sourceLinks.ts`, `lib/version.ts`: API-key checks, read-only mode (`SIFFROR_READONLY=1`), reader reports, links to source data, and verdict versions.
 - `app/api/*`: routes. `components/SiffrorApp.tsx` is the speech view (parallel check jobs, errors-only view), `ClaimCard.tsx` has the compact and full cards, `ClaimsPage.tsx` the database, `AboutPage.tsx` the Om page.
 - `scripts/`: CLI (ingest, catalogue, check, recheck, pilot, baseline, eval). `test/`: offline tests (`npm test`).
@@ -16,7 +16,7 @@ Read `DECISIONS.md` first: it records why things are the way they are, and lists
 - The LLM never does arithmetic or decides tolerances; code does.
 - The server never holds API keys: the browser sends `x-key-<provider>` headers, and the CLI reads the environment.
 - User-facing text is Swedish. Don't show model, cost or timing in the speech view; that belongs in `/claims`.
-- In read-only mode, nothing may call a model, serve a pasted text or write, except the rate-limited feedback route (`lib/feedback.ts`). Add a guard to any new route that does.
+- In read-only mode, nothing may call a model, serve a text marked private (`isPublicSpeech`) or write, except the rate-limited feedback route (`lib/feedback.ts`). Add a guard to any new route that does.
 - No verdict that accuses a speaker is published without the second check (`lib/review.ts`); a failed review withdraws the error.
 - Bump `PIPELINE_VERSION` (lib/version.ts) and note why there whenever a change can alter verdicts.
 - New arithmetic goes into `StatQuery` and `compute.ts` as a declared operation (see `complement`), never as a model-side calculation.

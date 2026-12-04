@@ -85,6 +85,10 @@ export function reviewUser(ev: Evidence, speech: Speech): string {
   } else if (ev.web) {
     lines.push(
       `Bedömningen bygger på webbsidor, inte en beräkning. Webbgranskarens dom: ${ev.web.verdict}. ${ev.web.summarySv}`,
+      ev.web.verdict === "ifrågasatt"
+        ? 'Domen är "ifrågasatt": en betrodd källa anger en annan siffra, men beviset räcker inte för "stämmer inte" (inget ordagrant verifierat citat, eller låg säkerhet). "osäker" behåller markeringen; välj "underkänd" om talaren rimligen kan syfta på något annat än källans siffra.'
+        : "",
+      ev.web.sourceFigure ? `Källans siffra enligt webbgranskaren: ${ev.web.sourceFigure.text}; programkodens jämförelse med talarens siffra: ${ev.web.sourceFigure.codeVerdict}.` : "",
       ev.web.correctionSv ? `Föreslagen rättelse: ${ev.web.correctionSv}` : "",
       ...ev.web.sources.map((s) => `Källa: ${s.url} (${s.stance})${s.quote ? `: "${s.quote}"` : ""}`),
     );
@@ -113,7 +117,7 @@ export async function reviewEvidence(llm: Llm, model: string, ev: Evidence, spee
   const originalVerdict = ev.verdict!;
   try {
     const res = await structured(llm, { model, system: REVIEW_SYSTEM, user: reviewUser(ev, speech), schema: ReviewSchema, name: "review", effort: "high", maxTokens: 12000 });
-    if (!res.data) return { review: { model, outcome: "osäker", originalVerdict, fairReadingSv: "", objectionsSv: [], reasonSv: "Granskningsmodellen avböjde att bedöma påståendet." }, usage: res.usage };
+    if (!res.data) return { review: { model, outcome: "osäker", originalVerdict, fairReadingSv: "", objectionsSv: [], reasonSv: "Granskningsmodellen avböjde att bedöma påståendet.", error: "refused" }, usage: res.usage };
     const d = res.data;
     return { review: { model, outcome: d.outcome, originalVerdict, fairReadingSv: d.fair_reading_sv, objectionsSv: d.objections_sv, reasonSv: d.reason_sv }, usage: res.usage };
   } catch (err) {
@@ -129,9 +133,21 @@ export async function reviewEvidence(llm: Llm, model: string, ev: Evidence, spee
 export function applyReview(ev: Evidence, review: Review) {
   ev.review = review;
   if (review.outcome === "bekräftad") return;
+  // "Ifrågasatt" already says the evidence is short of an error, so a reviewer who is unsure keeps
+  // it; one who finds a fair reading, or a review that never ran, withdraws it. A web error the
+  // reviewer can't confirm drops to "ifrågasatt": a trusted source still disagrees, and stronger
+  // evidence must never leave less of a mark than weaker.
+  if (review.outcome === "osäker" && !review.error && ev.basis === "webb") {
+    if (ev.verdict === "ifrågasatt") return;
+    if (ev.verdict === "stämmer_inte") {
+      ev.verdict = "ifrågasatt";
+      ev.reasonSv = `En betrodd källa anger en annan siffra, men granskningen kunde inte bekräfta att talaren har fel: ${review.reasonSv} ${ev.web?.summarySv ?? ""}`.trim();
+      return;
+    }
+  }
   ev.verdict = "ej_kontrollerbar";
   ev.reasonSv = review.outcome === "underkänd" ? `Ett möjligt fel underkändes vid granskningen: ${review.reasonSv}` : `Ett möjligt fel kunde inte bekräftas vid granskningen: ${review.reasonSv}`;
 }
 
 /** Verdicts that accuse the speaker, and so go to review. */
-export const NEEDS_REVIEW = new Set(["stämmer_inte", "vilseledande"]);
+export const NEEDS_REVIEW = new Set(["stämmer_inte", "vilseledande", "ifrågasatt"]);

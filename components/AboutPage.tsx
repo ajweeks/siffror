@@ -52,7 +52,7 @@ export function AboutPage({ readOnly = false }: { readOnly?: boolean }) {
       <main className="sf__page sf__prose sf__about">
         <h1>Om Stämmer siffrorna?</h1>
         <p>
-          Verktyget hittar sifferpåståenden i riksdagsanföranden och jämför dem med officiell statistik. Påståenden om vad ett parti eller regeringen föreslår jämförs med förslagsställarens egna motioner och propositioner. Språkmodellen plockar ut påståendena och väljer tabell; all aritmetik görs av programkod. Varje bedömning visar källan och beräkningen och är ett förslag som kräver mänsklig granskning.
+          Verktyget hittar sifferpåståenden i riksdagsanföranden och jämför dem med officiell statistik. Påståenden om vad ett parti eller regeringen föreslår jämförs med förslagsställarens egna motioner och propositioner. Verktyget granskar också debattartiklar, pressmeddelanden och inlägg; de märks med typ och var de publicerades, till skillnad från anföranden i riksdagen. Språkmodellen plockar ut påståendena och väljer tabell; all aritmetik görs av programkod. Varje bedömning visar källan och beräkningen och är ett förslag som kräver mänsklig granskning.
         </p>
         <p>
           Projektet är gjort av <a href="https://ajweeks.com">AJ Weeks</a> för att visa ett sätt att använda AI för att värna vår epistemik, det vill säga vår förmåga att skaffa oss och bevara kunskap i en tid präglad av ett vanskligt informationslandskap.
@@ -281,6 +281,7 @@ function ApiKeysSection({ models }: { models: ModelSettings }) {
 const VERDICT_HELP: Record<string, string> = {
   stämmer_inte: "Motsäger statistiken.",
   vilseledande: "Siffran stämmer men ger en felaktig bild. Sätts bara av en granskare.",
+  ifrågasatt: "En betrodd webbplats anger en annan siffra, men underlaget räcker inte för att säga att siffran är fel: talaren kan syfta på något annat. Prövas av den andra kontrollen som ett fel.",
   stämmer_ungefär: "Inom 10 procent (högst 2 procentenheter).",
   stämmer: "Inom 5 procent (högst 1 procentenhet), eller inom avrundningen av talarens siffra.",
   ej_kontrollerbar: "För vagt, eller ingen källa täcker uppgiften.",

@@ -81,3 +81,26 @@ describe("web sources", () => {
     assert.ok(!onDomains("not a url", domains));
   });
 });
+
+describe("second check of a disputed claim", () => {
+  const disputed = (): Evidence => ({ ...wrong(), verdict: "ifrågasatt", basis: "webb" });
+  it("keeps it when the reviewer is unsure, withdraws it on a fair reading", async () => {
+    const ev = disputed();
+    applyReview(ev, (await reviewEvidence(fakeLlm({ outcome: "osäker", fair_reading_sv: "", objections_sv: [], reason_sv: "Oklart." }), "m", ev, speech)).review);
+    assert.equal(ev.verdict, "ifrågasatt");
+    const ev2 = disputed();
+    applyReview(ev2, (await reviewEvidence(fakeLlm({ outcome: "underkänd", fair_reading_sv: "", objections_sv: [], reason_sv: "Annan storhet." }), "m", ev2, speech)).review);
+    assert.equal(ev2.verdict, "ej_kontrollerbar");
+  });
+  it("downgrades an unconfirmed web error to disputed, never below", async () => {
+    const ev: Evidence = { ...wrong(), basis: "webb" };
+    applyReview(ev, (await reviewEvidence(fakeLlm({ outcome: "osäker", fair_reading_sv: "", objections_sv: [], reason_sv: "Bara ett år." }), "m", ev, speech)).review);
+    assert.equal(ev.verdict, "ifrågasatt");
+    assert.equal(ev.review?.originalVerdict, "stämmer_inte");
+  });
+  it("withdraws it when the review call fails", async () => {
+    const ev = disputed();
+    applyReview(ev, (await reviewEvidence(fakeLlm(new Error("overloaded")), "m", ev, speech)).review);
+    assert.equal(ev.verdict, "ej_kontrollerbar");
+  });
+});

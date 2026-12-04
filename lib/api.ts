@@ -3,8 +3,8 @@
 import { BadRequest } from "litmus/lib/api";
 import { getModel, isCheckerModel, isOpenRouterModel, providerOf } from "litmus/lib/models";
 import { DEFAULT_REVIEWER } from "./review";
-import type { Speech } from "./types";
-import { ERROR_LABEL, VERDICT_LABEL } from "./types";
+import type { Speech, TextKind } from "./types";
+import { ERROR_LABEL, TEXT_KINDS, VERDICT_LABEL } from "./types";
 
 export const DEFAULT_MODELS = { extractorModel: "claude-sonnet-5-5", plannerModel: "claude-opus-5-5", reviewerModel: DEFAULT_REVIEWER };
 
@@ -35,6 +35,11 @@ export function parseText(body: Record<string, unknown>, id: string): Speech {
   if (!text) throw new BadRequest("Ingen text.");
   if (text.length > MAX_TEXT_CHARS) throw new BadRequest(`Texten får vara högst ${MAX_TEXT_CHARS.toLocaleString("sv-SE")} tecken.`);
   const date = str(body.date, 10);
+  // What the text is decides whether the public site shows it, so it must be chosen.
+  const kind = str(body.kind, 20) as TextKind;
+  if (!TEXT_KINDS.includes(kind)) throw new BadRequest("Ange vad det är för text.");
+  const url = str(body.url, 1000);
+  if (url && !/^https?:\/\/[^\s]+$/i.test(url)) throw new BadRequest("Länken måste börja med http:// eller https://.");
   return {
     id,
     dokId: "",
@@ -50,7 +55,8 @@ export function parseText(body: Record<string, unknown>, id: string): Speech {
     intressentId: "",
     relDokId: "",
     replik: false,
-    url: "",
+    url,
+    source: { kind, outlet: str(body.outlet, 120) },
   };
 }
 

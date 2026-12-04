@@ -6,7 +6,8 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { dataDir } from "./paths";
-import type { Evidence, Speech } from "./types";
+import type { Evidence, Speech, TextSource } from "./types";
+import { isPublicSpeech } from "./types";
 import type { LlmUsage } from "./llm";
 
 const SCHEMA = `
@@ -89,6 +90,17 @@ export const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().replac
 /** Keep a pasted text so its claims can be reopened later. */
 export function saveText(speech: Speech) {
   getDb().prepare("INSERT OR REPLACE INTO texts (id, speech_json, created_at) VALUES (?, ?, ?)").run(speech.id, JSON.stringify(speech), Date.now());
+}
+
+/** Every saved text (debate articles, press releases, pasted notes), newest first. */
+export function listTexts(): Speech[] {
+  const rows = getDb().prepare("SELECT speech_json FROM texts ORDER BY created_at DESC").all() as { speech_json: string }[];
+  return rows.map((r) => JSON.parse(r.speech_json) as Speech);
+}
+
+/** Ids of saved texts the public site may not show: private ones, and older texts saved without a kind. */
+export function privateTextIds(): Set<string> {
+  return new Set(listTexts().filter((t) => !isPublicSpeech(t)).map((t) => t.id));
 }
 
 export function getText(id: string): Speech | null {
@@ -323,9 +335,9 @@ export function listAllEvidence(f: ClaimListFilter = {}): { evidence: Evidence; 
 }
 
 /** Speaker, party and heading for a speech id, from the ingest file or a saved text. */
-export function speechMeta(speechId: string): { party: string; speaker: string; date: string; heading: string; url: string } {
+export function speechMeta(speechId: string): { party: string; speaker: string; date: string; heading: string; url: string; source?: TextSource } {
   const s = getSpeechAny(speechId);
-  return s ? { party: s.party, speaker: s.speaker, date: s.date, heading: s.heading, url: s.url } : { party: "", speaker: "", date: "", heading: "", url: "" };
+  return s ? { party: s.party, speaker: s.speaker, date: s.date, heading: s.heading, url: s.url, ...(s.source ? { source: s.source } : {}) } : { party: "", speaker: "", date: "", heading: "", url: "" };
 }
 
 let speechLookup: ((id: string) => Speech | null) | null = null;

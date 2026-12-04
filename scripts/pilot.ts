@@ -28,7 +28,7 @@ const csvCell = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""').replace(
 function sampleFiltered(n: number, seed: number, keep: (s: Speech) => boolean): Speech[] {
   const rnd = seededRandom(seed);
   const byParty = new Map<string, Speech[]>();
-  for (const s of loadSpeeches().filter(isMemberSpeech).filter(keep)) byParty.set(s.party, [...(byParty.get(s.party) ?? []), s]);
+  for (const s of loadSpeeches("2025/26").filter(isMemberSpeech).filter(keep)) byParty.set(s.party, [...(byParty.get(s.party) ?? []), s]);
   for (const list of byParty.values())
     for (let i = list.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1));

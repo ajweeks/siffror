@@ -47,7 +47,7 @@ export const TYPE_LABEL: Record<string, string> = {
 };
 
 /** Order for summaries: problems first. */
-export const VERDICT_ORDER: Verdict[] = ["stämmer_inte", "vilseledande", "stämmer_ungefär", "stämmer", "ej_kontrollerbar", "annan_källa"];
+export const VERDICT_ORDER: Verdict[] = ["stämmer_inte", "vilseledande", "ifrågasatt", "stämmer_ungefär", "stämmer", "ej_kontrollerbar", "annan_källa"];
 
 const read = (k: string) => {
   try {
@@ -153,7 +153,7 @@ export function missingKeys(): Provider[] {
 }
 
 /** Verdicts that count as an error in the speech: what the default view highlights. */
-export const PROBLEM_VERDICTS: ReadonlySet<string> = new Set<Verdict>(["stämmer_inte", "vilseledande"]);
+export const PROBLEM_VERDICTS: ReadonlySet<string> = new Set<Verdict>(["stämmer_inte", "vilseledande", "ifrågasatt"]);
 
 /** A reviewer's label overrides the automated verdict, in both directions. */
 export const isProblem = (ev: Pick<Evidence, "stage" | "verdict" | "stale">, labelVerdict?: string | null) =>

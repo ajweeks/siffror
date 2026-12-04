@@ -1,11 +1,13 @@
-// Riksdag speeches (anföranden): download the bulk CSV for a session, clean it into Speech
-// records, and search them. Source: Sveriges riksdag, https://data.riksdagen.se/.
+// Riksdag speeches (anföranden): download each session's bulk file, top it up with speeches newer
+// than the bulk file, clean them into Speech records, and search them across all recent sessions
+// (FIRST_SESSION to today's). Source: Sveriges riksdag, https://data.riksdagen.se/.
 
 import fs from "node:fs";
 import path from "node:path";
 import { dataDir } from "./paths";
 import { unzipSync } from "fflate";
 import type { Speech } from "./types";
+import { TEXT_KIND_LABEL } from "./types";
 
 export const RAW_DIR = path.join(dataDir(), "raw");
 
@@ -19,6 +21,35 @@ export const sessionSlug = (rm: string) => rm.replace("/", "");
 export const bulkUrl = (rm: string) => `https://data.riksdagen.se/dataset/anforande/anforande-${sessionSlug(rm)}.json.zip`;
 
 export const speechesFile = (rm: string) => path.join(RAW_DIR, `speeches-${sessionSlug(rm)}.jsonl`);
+
+/** The Riksdag session a date falls in. Sessions open in September: 2025-09-10 is "2025/26". */
+export function sessionOf(date: string): string {
+  const y = Number(date.slice(0, 4));
+  const m = Number(date.slice(5, 7));
+  const start = m >= 9 ? y : y - 1;
+  return `${start}/${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
+/**
+ * The session a speech or document id belongs to: the second character counts sessions in base 36
+ * from 2012/13 ("HD0912-34" is 2025/26, "HE0928-1" 2026/27, "HA…" 2022/23). Null if it can't tell.
+ */
+export function sessionOfId(id: string): string | null {
+  const n = parseInt(id[1] ?? "", 36);
+  if (!/^H[0-9A-Z]/.test(id) || !Number.isFinite(n)) return null;
+  return sessionOf(`${2012 + n}-09-15`);
+}
+
+/** The first session the app loads; with every session up to today's ("all recent sessions"). */
+export const FIRST_SESSION = process.env.SIFFROR_FIRST_SESSION || "2022/23";
+
+/** The sessions the app knows: FIRST_SESSION up to the session of `today`, oldest first. */
+export function recentSessions(today = new Date().toISOString().slice(0, 10)): string[] {
+  const out: string[] = [];
+  const last = Number(sessionOf(today).slice(0, 4));
+  for (let y = Number(FIRST_SESSION.slice(0, 4)); y <= last; y++) out.push(sessionOf(`${y}-09-15`));
+  return out;
+}
 
 /** Parse RFC 4180 CSV: quoted fields, doubled quotes, embedded newlines. Returns rows of fields. */
 export function parseCsv(text: string): string[][] {
@@ -157,9 +188,42 @@ export async function downloadBulk(rm: string, opts: { refresh?: boolean } = {})
   return out;
 }
 
-/** Download and normalise one session into JSONL. Returns the speeches. */
-export async function ingest(rm: string, opts: { refresh?: boolean } = {}): Promise<Speech[]> {
-  const records = await downloadBulk(rm, opts);
+interface ListedSpeech {
+  dok_id: string;
+  anforande_nummer: string;
+}
+
+/**
+ * Speeches in a session that the bulk file doesn't hold yet. The bulk file lags by days or weeks;
+ * the list API has today's sitting, and each speech's text is fetched on its own.
+ */
+export async function recentSpeeches(rm: string, have: Set<string>, opts: { max?: number } = {}): Promise<Speech[]> {
+  const q = new URLSearchParams({ rm, sz: "10000", utformat: "json" });
+  const res = await fetch(`https://data.riksdagen.se/anforandelista/?${q}`);
+  if (!res.ok) throw new Error(`Riksdagen answered ${res.status} for the speech list of ${rm}`);
+  const data = (await res.json()) as { anforandelista?: { anforande?: ListedSpeech[] | ListedSpeech | null } };
+  const listed = [data.anforandelista?.anforande ?? []].flat();
+  const missing = listed.map((a) => `${a.dok_id}-${a.anforande_nummer}`).filter((id) => !have.has(id));
+  const out: Speech[] = [];
+  for (const id of [...new Set(missing)].slice(0, opts.max ?? 2000)) {
+    const r = await fetch(`https://data.riksdagen.se/anforande/${id}/json`);
+    if (!r.ok) continue;
+    const rec = ((await r.json()) as { anforande?: Record<string, unknown> }).anforande;
+    const s = rec ? recordToSpeech(rec) : null;
+    // A speech listed before its text is published is skipped; the next ingest picks it up.
+    if (s && s.text) out.push(s);
+    await new Promise((done) => setTimeout(done, 200));
+  }
+  return out;
+}
+
+/** Download and normalise one session into JSONL, with speeches newer than the bulk file. Returns the speeches. */
+export async function ingest(rm: string, opts: { refresh?: boolean; recent?: boolean } = {}): Promise<Speech[]> {
+  const records = await downloadBulk(rm, opts).catch((err) => {
+    // A session that just opened may have no bulk file yet; the list API still has its speeches.
+    if (opts.recent) return [] as Record<string, unknown>[];
+    throw err;
+  });
   const speeches: Speech[] = [];
   const seen = new Set<string>();
   for (const rec of records) {
@@ -168,29 +232,51 @@ export async function ingest(rm: string, opts: { refresh?: boolean } = {}): Prom
     seen.add(s.id);
     speeches.push(s);
   }
+  if (opts.recent) {
+    for (const s of await recentSpeeches(rm, seen)) {
+      seen.add(s.id);
+      speeches.push(s);
+    }
+  }
   speeches.sort((a, b) => a.date.localeCompare(b.date) || Number(a.dokNummer) - Number(b.dokNummer) || Number(a.number) - Number(b.number));
   fs.writeFileSync(speechesFile(rm), speeches.map((s) => JSON.stringify(s)).join("\n") + "\n");
   return speeches;
 }
 
-let cache: { rm: string; speeches: Speech[] } | null = null;
+const sessions = new Map<string, { mtime: number; speeches: Speech[]; byId: Map<string, Speech> }>();
 
-/** The ingested speeches for a session, from the JSONL file (cached in memory). */
-export function loadSpeeches(rm = "2025/26"): Speech[] {
-  if (cache?.rm === rm) return cache.speeches;
+/** One session's ingested speeches, from its JSONL file (cached in memory, reread when the file changes). */
+function loadSession(rm: string) {
   const file = speechesFile(rm);
-  if (!fs.existsSync(file)) return [];
+  if (!fs.existsSync(file)) return null;
+  const mtime = fs.statSync(file).mtimeMs;
+  const cached = sessions.get(rm);
+  if (cached?.mtime === mtime) return cached;
   const speeches = fs
     .readFileSync(file, "utf8")
     .split("\n")
     .filter(Boolean)
     .map((l) => JSON.parse(l) as Speech);
-  cache = { rm, speeches };
-  return speeches;
+  const loaded = { mtime, speeches, byId: new Map(speeches.map((s) => [s.id, s])) };
+  sessions.set(rm, loaded);
+  return loaded;
 }
 
-export function getSpeech(id: string, rm = "2025/26"): Speech | null {
-  return loadSpeeches(rm).find((s) => s.id === id) ?? null;
+/** The ingested speeches of one session, or of every recent session (oldest first) when `rm` is left out. */
+export function loadSpeeches(rm?: string): Speech[] {
+  if (rm) return loadSession(rm)?.speeches ?? [];
+  return recentSessions().flatMap((r) => loadSession(r)?.speeches ?? []);
+}
+
+/** A speech by id, from the session its id names (or `rm`). */
+export function getSpeech(id: string, rm?: string): Speech | null {
+  const session = rm || sessionOfId(id);
+  if (session) return loadSession(session)?.byId.get(id) ?? null;
+  for (const r of recentSessions()) {
+    const s = loadSession(r)?.byId.get(id);
+    if (s) return s;
+  }
+  return null;
 }
 
 /**
@@ -201,7 +287,7 @@ export function answeredSpeech(speech: Speech): Speech | null {
   if (!speech.replik || !speech.dokId || !/^\d+$/.test(speech.number)) return null;
   const n = Number(speech.number) - 1;
   if (n < 1) return null;
-  return getSpeech(`${speech.dokId}-${n}`, speech.rm || undefined);
+  return getSpeech(`${speech.dokId}-${n}`);
 }
 
 /** The answered speech as context for the extractor, or undefined. */
@@ -237,24 +323,28 @@ export interface SpeechFilter {
   limit?: number;
 }
 
-/** Simple search over speaker, heading and date, newest first; every word must match somewhere. */
-export function searchSpeeches(f: SpeechFilter, rm = "2025/26"): Speech[] {
+/** Whether a speech or text passes a filter (every query word must match speaker, heading, date, party, id or outlet). */
+export function matchesFilter(s: Speech, f: SpeechFilter): boolean {
   const words = (f.q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const parties = f.parties?.length ? new Set(f.parties) : f.party ? new Set([f.party]) : null;
+  if (parties && !parties.has(s.party)) return false;
+  if (f.date && !s.date.startsWith(f.date)) return false;
+  if (f.from && s.date < f.from) return false;
+  if (f.to && s.date > f.to) return false;
+  if (words.length) {
+    const hay = `${s.speaker} ${s.heading} ${s.date} ${s.party} ${s.id} ${s.source ? `${s.source.outlet} ${TEXT_KIND_LABEL[s.source.kind]}` : ""}`.toLowerCase();
+    if (!words.every((w) => hay.includes(w))) return false;
+  }
+  return !f.where || f.where(s);
+}
+
+/** Simple search over speaker, heading and date, newest first. All recent sessions unless `rm` is given. */
+export function searchSpeeches(f: SpeechFilter, rm?: string): Speech[] {
   const out: Speech[] = [];
   const all = loadSpeeches(rm);
   for (let i = all.length - 1; i >= 0; i--) {
-    const s = all[i];
-    if (parties && !parties.has(s.party)) continue;
-    if (f.date && !s.date.startsWith(f.date)) continue;
-    if (f.from && s.date < f.from) continue;
-    if (f.to && s.date > f.to) continue;
-    if (words.length) {
-      const hay = `${s.speaker} ${s.heading} ${s.date} ${s.party} ${s.id}`.toLowerCase();
-      if (!words.every((w) => hay.includes(w))) continue;
-    }
-    if (f.where && !f.where(s)) continue;
-    out.push(s);
+    if (!matchesFilter(all[i], f)) continue;
+    out.push(all[i]);
     if (out.length >= (f.limit ?? 50)) break;
   }
   return out;
@@ -272,7 +362,7 @@ export function seededRandom(seed: number) {
   };
 }
 
-/** Draw `n` member speeches with equal numbers per party where possible. */
+/** Draw `n` member speeches with equal numbers per party where possible. One session, so a seed always draws the same sample. */
 export function sampleSpeeches(n: number, seed: number, rm = "2025/26"): Speech[] {
   const rnd = seededRandom(seed);
   const byParty = new Map<string, Speech[]>();

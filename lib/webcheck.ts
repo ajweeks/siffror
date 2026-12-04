@@ -82,6 +82,9 @@ const STRICTNESS: Verdict[] = ["stämmer", "stämmer_ungefär", "stämmer_inte"]
 /** Least confidence the web reader must have before it may say a speaker is wrong. */
 export const WEB_ACCUSATION_CONFIDENCE = 0.75;
 
+/** Least confidence for "ifrågasatt": a trusted source disagrees, below the bar for an error. */
+export const WEB_DISPUTE_CONFIDENCE = 0.5;
+
 /**
  * Why a web verdict that accuses the speaker can't stand, or null if it can. An accusation needs a
  * contradicting trusted page whose quote was found word for word on it (in a PDF too), and a
@@ -136,23 +139,22 @@ export function claimSentence(claim: Claim): string {
   return `${claim.quantitySv} för ${claim.populationSv}${period}: ${claim.numberText} (${stated}).`;
 }
 
-export async function webCheck(llm: Llm, model: string, claim: Claim, speech: Speech, domains: string[], kind: ClaimKind = "statistik"): Promise<{ web: WebCheck; cost: { inputTokens: number; outputTokens: number; costUsd: number } }> {
-  const found = await verifyText({
-    llm,
-    model,
-    prompts: webPrompts(domains, kind),
-    claim: claimSentence(claim),
-    quote: claim.quote,
-    context: `Anförande av ${speech.speaker} (${speech.party}) den ${speech.date} i debatten "${speech.heading}". Påståendet: "${claim.quote}".`,
-    strictness: "facts",
-    maxSearches: 4,
-    allowedDomains: domains,
-  });
-  const v = found.verdict;
+/**
+ * The web reader's verdict, held to this app's rules: only trusted pages the search returned, never
+ * the checked text itself, code's margins on the source's figure, and the bar for an accusation.
+ * Below that bar, a trusted source that gives another figure makes the claim "ifrågasatt".
+ */
+export function settleWebVerdict(
+  v: { verdict: string; summary: string; confidence: number },
+  found: WebCheck["sources"],
+  claim: Claim,
+  speech: Speech,
+  domains: string[],
+): { verdict: Verdict; summarySv: string; sources: WebCheck["sources"]; figure: ReturnType<typeof sourceFigureVerdict> } {
   // Only pages on a trusted domain that the search really returned count. Not every provider's
   // search can be restricted, so this is enforced here whatever the model.
   // The checked text itself, republished on a trusted site, is never a source for it.
-  const trusted = found.sources.filter((s) => s.retrieved && onDomains(s.url, domains));
+  const trusted = found.filter((s) => s.retrieved && onDomains(s.url, domains));
   const sources = trusted.filter((s) => !isTextItself(s, speech));
   let verdict = VERDICT_MAP[v.verdict] ?? "ej_kontrollerbar";
   let summarySv = v.summary;
@@ -171,9 +173,39 @@ export async function webCheck(llm: Llm, model: string, claim: Claim, speech: Sp
   }
   const accusation = webAccusationProblem(verdict, v.confidence, sources);
   if (accusation) {
-    verdict = "ej_kontrollerbar";
-    summarySv = `${accusation} Modellens läsning: ${v.summary}`;
+    // Short of an error, a trusted source that gives another figure still marks the claim disputed.
+    const disagrees = sources.some((s) => s.stance === "contradicts") || figure?.codeVerdict === "stämmer_inte";
+    if (verdict === "stämmer_inte" && disagrees && v.confidence >= WEB_DISPUTE_CONFIDENCE) {
+      verdict = "ifrågasatt";
+      summarySv = `En betrodd källa anger en annan siffra, men underlaget räcker inte för att säga att talaren har fel. ${summarySv}`;
+    } else {
+      verdict = "ej_kontrollerbar";
+      summarySv = `${accusation} Modellens läsning: ${v.summary}`;
+    }
   }
+  return { verdict, summarySv, sources, figure };
+}
+
+export async function webCheck(llm: Llm, model: string, claim: Claim, speech: Speech, domains: string[], kind: ClaimKind = "statistik"): Promise<{ web: WebCheck; cost: { inputTokens: number; outputTokens: number; costUsd: number } }> {
+  const found = await verifyText({
+    llm,
+    model,
+    prompts: webPrompts(domains, kind),
+    claim: claimSentence(claim),
+    quote: claim.quote,
+    context: `Anförande av ${speech.speaker} (${speech.party}) den ${speech.date} i debatten "${speech.heading}". Påståendet: "${claim.quote}".`,
+    strictness: "facts",
+    maxSearches: 4,
+    allowedDomains: domains,
+  });
+  const v = found.verdict;
+  const { verdict, summarySv, sources, figure } = settleWebVerdict(
+    { verdict: v.verdict, summary: v.summary, confidence: v.confidence },
+    found.sources,
+    claim,
+    speech,
+    domains,
+  );
   return {
     web: {
       model,

@@ -4,7 +4,7 @@
 
 ```bash
 npm install
-npm run ingest       # Riksdag speeches 2025/26 → data/raw/
+npm run ingest       # Riksdag speeches 2022/23 to today → data/raw/ (rerun for the latest sittings)
 npm run catalogue    # SCB table list → data/catalogue/ (see scripts/catalogue.ts for metadata options)
 npm run dev          # http://localhost:3001; paste an Anthropic key in the sidebar
 npm test             # offline
@@ -41,7 +41,7 @@ npm run build && SIFFROR_READONLY=1 npm start   # serve locally
 ./start.sh                                      # build, serve and expose through a Cloudflare Tunnel
 ```
 
-In read-only mode nothing calls a model and nothing is written, except reader reports ("Rapportera fel"), which are rate-limited. The pages hide keys, run buttons, the text tab and the labelling form; the list shows only checked speeches; pasted texts are never served. No API keys are needed. The server needs `data/raw/` (the speeches) and `data/siffror.db` (the runs).
+In read-only mode nothing calls a model and nothing is written, except reader reports ("Rapportera fel"), which are rate-limited. The pages hide keys, run buttons, the text tab and the labelling form; the list shows only checked speeches; texts marked private are never served, and other non-Riksdag texts are served only as the sentences holding a checked claim (`lib/excerpt.ts`). No API keys are needed. The server needs `data/raw/` (the speeches) and `data/siffror.db` (the runs).
 
 | Variable | Effect |
 |---|---|

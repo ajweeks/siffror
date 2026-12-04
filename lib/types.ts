@@ -8,8 +8,9 @@ export const TOPICS: Topic[] = ["befolkning", "arbetsmarknad", "priser", "annat"
 export type ClaimType = "level" | "absolute_change" | "percent_change" | "percentage_point_change" | "ratio" | "share" | "rank";
 export const CLAIM_TYPES: ClaimType[] = ["level", "absolute_change", "percent_change", "percentage_point_change", "ratio", "share", "rank"];
 
-export type Verdict = "stämmer" | "stämmer_ungefär" | "stämmer_inte" | "vilseledande" | "ej_kontrollerbar" | "annan_källa";
-export const VERDICTS: Verdict[] = ["stämmer", "stämmer_ungefär", "stämmer_inte", "vilseledande", "ej_kontrollerbar", "annan_källa"];
+/** "ifrågasatt": a trusted web source gives another figure, but the evidence falls short of "stämmer_inte" (webcheck.ts). */
+export type Verdict = "stämmer" | "stämmer_ungefär" | "stämmer_inte" | "vilseledande" | "ifrågasatt" | "ej_kontrollerbar" | "annan_källa";
+export const VERDICTS: Verdict[] = ["stämmer", "stämmer_ungefär", "stämmer_inte", "vilseledande", "ifrågasatt", "ej_kontrollerbar", "annan_källa"];
 
 export type ErrorType =
   | "fel_värde"
@@ -45,9 +46,41 @@ export interface Speech {
   intressentId: string;
   relDokId: string;
   replik: boolean;
-  /** Riksdagen's page for the speech. */
+  /** Riksdagen's page for the speech; for another text, where it was published (or ""). */
   url: string;
+  /** Set for every text that isn't a Riksdag speech: what it is and where it appeared. */
+  source?: TextSource;
+  /** Set in the published site's responses when `text` holds only the checked sentences (lib/excerpt.ts). */
+  excerpt?: boolean;
 }
+
+/** Kinds of text besides Riksdag speeches. "privat" (notes, drafts) is never shown on the public site. */
+export type TextKind = "debattartikel" | "pressmeddelande" | "sociala_medier" | "tal" | "övrigt" | "privat";
+export const TEXT_KINDS: TextKind[] = ["debattartikel", "pressmeddelande", "sociala_medier", "tal", "övrigt", "privat"];
+export const TEXT_KIND_LABEL: Record<TextKind, string> = {
+  debattartikel: "Debattartikel",
+  pressmeddelande: "Pressmeddelande",
+  sociala_medier: "Inlägg i sociala medier",
+  tal: "Tal eller intervju",
+  övrigt: "Annan text",
+  privat: "Privat text",
+};
+
+export interface TextSource {
+  kind: TextKind;
+  /** The newspaper, party or account it appeared in ("Aftonbladet", "Socialdemokraterna"), or "". */
+  outlet: string;
+}
+
+/**
+ * Kinds the public site shows whole. A press release is published to be spread, and a post is short
+ * and quoted whole by convention; a debate article or an interview belongs to its paper or writer,
+ * so only the checked sentences are quoted.
+ */
+export const FULL_TEXT_KINDS: ReadonlySet<TextKind> = new Set<TextKind>(["pressmeddelande", "sociala_medier"]);
+
+/** Whether a text may be shown on the public site: Riksdag speeches always, other texts unless private or of unknown kind. */
+export const isPublicSpeech = (s: Pick<Speech, "id" | "source">) => !s.id.startsWith("txt_") || (!!s.source && s.source.kind !== "privat");
 
 /** A number as the speaker said it, parsed deterministically from the quoted phrase. */
 export interface StatedValue {
@@ -318,6 +351,7 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
   stämmer_ungefär: "Stämmer ungefär",
   stämmer_inte: "Stämmer inte",
   vilseledande: "Vilseledande",
+  ifrågasatt: "Ifrågasatt",
   ej_kontrollerbar: "Ej kontrollerbar",
   annan_källa: "Annan källa",
 };

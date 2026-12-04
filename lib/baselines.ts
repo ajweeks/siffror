@@ -17,7 +17,8 @@ import { VERDICTS } from "./types";
 export type Condition = "closed_book" | "web_search";
 
 const VerdictSchema = z.object({
-  verdict: z.enum(VERDICTS as [Verdict, ...Verdict[]]),
+  // The baselines answer with the verdicts in VERDICT_RULES; "ifrågasatt" is the pipeline's own.
+  verdict: z.enum(VERDICTS.filter((v) => v !== "ifrågasatt") as [Verdict, ...Verdict[]]),
   /** The figure the model believes is right, in Swedish, or empty. */
   correct_value_sv: z.string(),
   source_sv: z.string(),
