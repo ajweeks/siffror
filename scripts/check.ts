@@ -28,7 +28,7 @@ function flag(name: string): string | null {
 export function printEvidence(ev: Evidence) {
   const c = ev.claim;
   const v = ev.verdict ? VERDICT_LABEL[ev.verdict] : ev.stage;
-  console.log(`\n■ ${v.toUpperCase()}${ev.comparison?.errorType ? ` (${ERROR_LABEL[ev.comparison.errorType]})` : ""}${ev.basis === "webb" ? " [läst på webben]" : ev.basis === "beräknad" ? ` [beräknad, ${ev.computation?.sourceShort}]` : ""}`);
+  console.log(`\n■ ${v.toUpperCase()}${ev.comparison?.errorType && (ev.verdict === "stämmer_inte" || ev.verdict === "vilseledande") ? ` (${ERROR_LABEL[ev.comparison.errorType]})` : ""}${ev.review && ev.review.outcome !== "bekräftad" ? ` (fel tillbakadraget vid granskningen, var ${ev.review.originalVerdict})` : ""}${ev.basis === "webb" ? " [läst på webben]" : ev.basis === "dokument" ? ` [riksdagsdokument, ${ev.proposal?.found?.designation.split(",")[0]}]` : ev.basis === "beräknad" ? ` [beräknad, ${ev.computation?.sourceShort}]` : ""}`);
   console.log(`  "${c.quote}"`);
   console.log(`  Tal: ${c.numberText}${c.stated ? ` → ${formatSv(c.stated.value, c.stated.unit, 2)} [${c.stated.modifier}]` : " (kunde inte tolkas)"} | ${c.quantitySv} | ${c.populationSv} | ${c.periodSv}${c.comparisonPeriodSv ? ` (från ${c.comparisonPeriodSv})` : ""} | ${c.claimType} | ${c.topic}`);
   if (!c.eligible) console.log(`  Ej kontrollerbar enligt extraktorn: ${c.notesSv}`);
@@ -36,6 +36,9 @@ export function printEvidence(ev: Evidence) {
   if (ev.query?.reasoningSv) console.log(`  Planerare: ${ev.query.reasoningSv}`);
   if (ev.computation) for (const line of ev.computation.traceSv) console.log(`    ${line}`);
   if (ev.comparison) console.log(`  Bedömning: ${ev.comparison.explanationSv}`);
+  if (c.kind === "förslag") console.log(`  Förslag av ${c.proposerSv ?? "okänd"}; sökt i: ${ev.proposal?.documents.map((d) => `${d.typeSv} ${d.designation.split(",")[0]}`).join(", ") || "inga dokument"}`);
+  if (ev.proposal?.found) console.log(`  Dokument: "${ev.proposal.found.quote}" → ${ev.proposal.found.figureText}${ev.proposal.found.scale !== 1 ? ` × ${ev.proposal.found.scale}` : ""} | ${ev.proposal.found.scopeSv}`);
+  if (ev.proposal?.reasoningSv) console.log(`  Läsare: ${ev.proposal.reasoningSv}`);
   if (ev.web) console.log(`  Webb: ${ev.web.summarySv}${ev.web.correctionSv ? ` Rättelse: ${ev.web.correctionSv}` : ""} (${ev.web.sources.map((s) => s.url).join(", ")})`);
   if (ev.comparison?.alternatives.length) console.log(`  Alternativ: ${ev.comparison.alternatives.map((a) => `${a.dimensionSv}=${a.label} (${formatSv(a.value, ev.computation!.resultUnit, 2)})`).join("; ")}`);
   if (ev.comparison?.sensitivity) console.log(`  Känslighet: ${ev.comparison.sensitivity.map((s) => `${s.fromLabel}: ${s.result}`).join(", ")}`);

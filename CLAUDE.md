@@ -4,7 +4,7 @@ Read `DECISIONS.md` first: it records why things are the way they are, and lists
 
 ## Map
 
-- `lib/pipeline.ts`: one speech → claims → evidence. Stages: `extract.ts` (LLM, quotes claims) → `numbers.ts` (parses the number phrase, no LLM) → `catalogue.ts` (BM25 table search) → `plan.ts` (LLM picks table and codes, all validated) → `stats.ts` / `scb.ts` / `pxweb1.ts` / `eurostat.ts` (cached, rate-limited fetches) → `compute.ts` → `compare.ts` (verdict, error-type probing). `webcheck.ts` is the trusted-web fallback; `review.ts` is the second check on every error.
+- `lib/pipeline.ts`: one speech → claims → evidence. Stages: `extract.ts` (LLM, quotes claims) → `numbers.ts` (parses the number phrase, no LLM) → `catalogue.ts` (BM25 table search) → `plan.ts` (LLM picks table and codes, all validated) → `stats.ts` / `scb.ts` / `pxweb1.ts` / `eurostat.ts` (cached, rate-limited fetches) → `compute.ts` → `compare.ts` (verdict, error-type probing). `webcheck.ts` is the trusted-web fallback; `review.ts` is the second check on every error. Proposal claims ("de vill skära ned 10 miljarder", `kind: "förslag"`) skip the tables: `proposals.ts` searches the proposer's motions and propositions, then the web fallback reads the party's own site.
 - `lib/sources.ts`: source registry (structured APIs and trusted web domains).
 - `lib/db.ts`: SQLite (runs, evidence, labels, pasted texts). `lib/riksdag.ts`: speeches.
 - `lib/keys.ts`, `lib/mode.ts`, `lib/feedback.ts`, `lib/sourceLinks.ts`, `lib/version.ts`: API-key checks, read-only mode (`SIFFROR_READONLY=1`), reader reports, links to source data, and verdict versions.

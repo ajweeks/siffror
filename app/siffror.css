@@ -497,6 +497,10 @@ mark.hit {
   color: var(--green);
   border-color: var(--green);
 }
+.tag--basis-dokument {
+  color: var(--accent);
+  border-color: var(--accent);
+}
 .tag--basis-webb {
   color: var(--orange);
   border-color: var(--orange);

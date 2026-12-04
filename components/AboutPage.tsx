@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { EUROSTAT_DATASETS, STRUCTURED_SOURCES, WEB_SOURCES, type SourceSettings } from "@/lib/sources";
+import { EUROSTAT_DATASETS, PARTY_SITES, RIKSDAGEN_DOCUMENTS, STRUCTURED_SOURCES, WEB_SOURCES, type SourceSettings } from "@/lib/sources";
 import { ERROR_LABEL, VERDICT_LABEL } from "@/lib/types";
 import { DEFAULT_MODELS, loadModelSettings, MODEL_CHOICES, loadSourceSettings, saveModelSettings, saveSourceSettings, VERDICT_ORDER, type ModelSettings } from "@/lib/ui";
 import { loadKeys, saveKeys } from "litmus/lib/client";
@@ -52,13 +52,13 @@ export function AboutPage({ readOnly = false }: { readOnly?: boolean }) {
       <main className="sf__page sf__prose sf__about">
         <h1>Om Stämmer siffrorna?</h1>
         <p>
-          Verktyget hittar sifferpåståenden i riksdagsanföranden och jämför dem med officiell statistik. Språkmodellen plockar ut påståendena och väljer tabell; all aritmetik görs av programkod. Varje bedömning visar källan och beräkningen och är ett förslag som kräver mänsklig granskning.
+          Verktyget hittar sifferpåståenden i riksdagsanföranden och jämför dem med officiell statistik. Påståenden om vad ett parti eller regeringen föreslår jämförs med förslagsställarens egna motioner och propositioner. Språkmodellen plockar ut påståendena och väljer tabell; all aritmetik görs av programkod. Varje bedömning visar källan och beräkningen och är ett förslag som kräver mänsklig granskning.
         </p>
         <p>
           Projektet är gjort av <a href="https://ajweeks.com">AJ Weeks</a> för att visa ett sätt att använda AI för att värna vår epistemik, det vill säga vår förmåga att skaffa oss och bevara kunskap i en tid präglad av ett vanskligt informationslandskap.
         </p>
         <p>
-          <span className="tag tag--basis-beräknad">Beräknad ur tabell</span> betyder att siffran hämtats ur en statistikdatabas. <span className="tag tag--basis-webb">Läst på webben</span> betyder att ingen tabell passade och att modellen läste en betrodd webbplats i stället.
+          <span className="tag tag--basis-beräknad">Beräknad ur tabell</span> betyder att siffran hämtats ur en statistikdatabas. <span className="tag tag--basis-dokument">Läst i riksdagsdokument</span> betyder att påståendet gäller ett förslag och att siffran kopierats ur partiets motion eller regeringens proposition. <span className="tag tag--basis-webb">Läst på webben</span> betyder att ingen tabell passade och att modellen läste en betrodd webbplats i stället.
         </p>
 
         <h2>Bedömningar</h2>
@@ -114,6 +114,23 @@ export function AboutPage({ readOnly = false }: { readOnly?: boolean }) {
             </li>
           ))}
         </ul>
+        <h3>Förslag</h3>
+        <p className="small">
+          Gäller påståendet vad ett parti eller regeringen föreslår (&quot;de vill skära ned 10 miljarder på a-kassan&quot;) söker verktyget i{" "}
+          <a href={RIKSDAGEN_DOCUMENTS.url} target="_blank" rel="noreferrer noopener">
+            {RIKSDAGEN_DOCUMENTS.name.toLowerCase()}
+          </a>
+          : partiets egna motioner (inte enskilda ledamöters) och, för regeringspartierna, propositionerna, från innevarande och föregående riksmöte fram till uttalandets datum. Modellen pekar ut avsnittet; programkod kontrollerar att citatet står i dokumentet och jämför siffran. Står förslaget inte där får webbsökningen läsa partiets egen webbplats ({Object.values(PARTY_SITES)
+            .map((p) => p.domain)
+            .join(", ")}), men bara för det partiets egna förslag. Att ett förslag inte hittas gör aldrig talaren fel.
+        </p>
+        {!readOnly && (
+          <p className="small">
+            <label>
+              <input type="checkbox" checked={s?.documents ?? true} onChange={(e) => s && update({ ...s, documents: e.target.checked })} /> Kontrollera förslag mot riksdagsdokument
+            </label>
+          </p>
+        )}
         <h3>Betrodda webbplatser</h3>
         <p className="small">När ingen tabell passar söker modellen på webben men får bara läsa och citera dessa webbplatser. En sådan bedömning märks "Läst på webben".</p>
         {!readOnly && (

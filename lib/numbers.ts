@@ -400,6 +400,8 @@ function readNumber(text: string, from: number, opts: ParseOptions): ReadNumber 
 
   let multiplier = 1;
   let unit: Unit | null = null;
+  // "75 öre" is 0,75 kronor: öre is kronor scaled by a hundredth.
+  let ore = 1;
   let decimals = base.decimals;
   let rest = text.slice(end).trim();
   let cursor = end;
@@ -409,10 +411,17 @@ function readNumber(text: string, from: number, opts: ParseOptions): ReadNumber 
     rest = rest.split(" ").slice(n).join(" ");
   };
   for (let guard = 0; guard < 4 && rest; guard++) {
-    const w = rest.split(" ")[0];
+    // "öre/kWh", "kr/mån": the unit before a "per" slash.
+    const w = rest.split(" ")[0].replace(/^([a-zåäö%]+)\/.*$/, "$1");
     const mult = multiplierOf(w);
     if (mult && multiplier === 1) {
       multiplier = mult;
+      take(1);
+      continue;
+    }
+    if (/^(öre|öres)$/.test(w) && !unit) {
+      unit = "kronor";
+      ore = 0.01;
       take(1);
       continue;
     }
@@ -433,11 +442,11 @@ function readNumber(text: string, from: number, opts: ParseOptions): ReadNumber 
   // "mkr", "mdkr", "tkr" carry the unit.
   const mw = text.slice(end, cursor);
   if (/\b(mkr|mnkr|mdkr|mdr|tkr)\b/.test(mw) && !unit) unit = "kronor";
-  const value = base.value * multiplier;
+  const value = base.value * multiplier * ore;
   if (multiplier !== 1) decimals = base.decimals;
   const nextWord = rest.split(" ")[0] ?? "";
   const nounAfter = !unit && /^[a-zåäö]{4,}$/.test(nextWord) && !/^(procent|och|till|av|som|är|var|har|men|eller|för|med|under|över|sedan|fler|färre|mer|mindre)$/.test(nextWord);
-  return { nounAfter, words: words_, value, base: base.value, multiplier, decimals: multiplier === 1 ? decimals : Math.max(0, decimals - Math.log10(multiplier)), unit, start, end: cursor };
+  return { nounAfter, words: words_, value, base: base.value, multiplier, decimals: Math.max(0, (multiplier === 1 ? decimals : decimals - Math.log10(multiplier)) + Math.log10(1 / ore)), unit, start, end: cursor };
 }
 
 const isMultiplier = (w: string) => MULTIPLIERS.some(([re]) => re.test(w));
@@ -454,6 +463,7 @@ export function formatSv(value: number, unit: Unit, maxDecimals = 1): string {
   if (unit === "promille") return `${fmt(value, 1)} promille`;
   if (unit === "gånger") return `${fmt(value, 2)} gånger`;
   if (unit === "index") return fmt(value, 1);
+  if (unit === "kronor" && abs > 0 && abs < 1) return `${fmt(value * 100, Math.max(0, maxDecimals - 2))} öre`;
   const suffix = unit === "kronor" ? " kronor" : "";
   if (abs >= 1e9) return `${fmt(value / 1e9, 1)} miljarder${suffix}`;
   if (abs >= 1e6) return `${fmt(value / 1e6, 1)} miljoner${suffix}`;

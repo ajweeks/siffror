@@ -18,7 +18,7 @@ export const ReviewSchema = z.object({
   reason_sv: z.string(),
 });
 
-export const REVIEW_SYSTEM = `Du är slutgranskare i "Stämmer siffrorna?", ett verktyg som jämför sifferpåståenden i politiska tal med officiell statistik. Ett automatiskt led har kommit fram till att talaren har fel. Att felaktigt påstå att en politiker har fel är det värsta misstag verktyget kan göra, och det är mycket värre än att missa ett verkligt fel. Ditt enda uppdrag är att pröva om anklagelsen håller.
+export const REVIEW_SYSTEM = `Du är slutgranskare i "Stämmer siffrorna?", ett verktyg som jämför sifferpåståenden i politiska tal med officiell statistik, och påståenden om partiers och regeringens förslag med deras egna dokument. Ett automatiskt led har kommit fram till att talaren har fel. Att felaktigt påstå att en politiker har fel är det värsta misstag verktyget kan göra, och det är mycket värre än att missa ett verkligt fel. Ditt enda uppdrag är att pröva om anklagelsen håller.
 
 Utgå från att talaren kan ha rätt. Leta aktivt efter en rimlig läsning där siffran stämmer:
 - Mäter tabellen samma sak som talaren menar? (AKU-arbetslöshet eller registrerad hos Arbetsförmedlingen, säsongrensat eller inte, löpande eller fasta priser, brutto eller netto, ålder 15–74 eller 16–64, hela landet eller en region.)
@@ -27,6 +27,7 @@ Utgå från att talaren kan ha rätt. Leta aktivt efter en rimlig läsning där 
 - Kan avrundning, ord som "cirka", "nästan", "drygt" eller en ungefärlig talstil förklara skillnaden?
 - Citerar talaren troligen en annan källa (en myndighet, en rapport, en prognos) med en annan definition?
 - Har det automatiska ledet tolkat citatet fel, till exempel tagit en siffra om en annan storhet?
+- Gäller påståendet ett förslag: är det samma förslag, samma parti och samma omfattning (ett år eller hela mandatperioden, en post eller en summa, brutto eller netto, ökning jämfört med vad)? Kan talaren syfta på en annan version (vårbudget, valmanifest, ett senare besked) än dokumentet som lästes? Gäller tabellsiffran verkligen den enhet som rubriken anger?
 
 Du får inte räkna om något eller hitta på siffror. Bedöm bara om jämförelsen som gjorts är rättvis.
 
@@ -69,6 +70,18 @@ export function reviewUser(ev: Evidence, speech: Speech): string {
       cmp.alternatives.length ? `Siffran matchar i stället: ${cmp.alternatives.map((x) => `${x.dimensionSv} ${x.label} = ${formatSv(x.value, unit, 2)}`).join("; ")}` : "",
       cmp.sensitivity ? `Samma förändring från andra startperioder: ${cmp.sensitivity.map((x) => `${x.fromLabel}: ${formatSv(x.result, unit, 1)}`).join("; ")}` : "",
     );
+  } else if (ev.proposal?.found && ev.comparison) {
+    const f = ev.proposal.found;
+    const cmp = ev.comparison;
+    lines.push(
+      `Källa: ${f.typeSv} ${f.designation} "${f.title}" (${f.date}), ${f.url}.`,
+      `Citat ur dokumentet (kontrollerat ordagrant av programkod): "${f.quote}"`,
+      `Siffran "${f.figureText}"${f.scale !== 1 ? ` gånger ${formatSv(f.scale, "antal")} enligt tabellrubriken` : ""} = ${formatSv(f.value, f.unit, 2)}. Förslagsställare enligt dokumentet: ${f.actorSv}. Omfattning: ${f.scopeSv}`,
+      `Läsarens motivering: ${ev.proposal.reasoningSv}`,
+      `Tolerans för "stämmer": ±${formatSv(cmp.tolerance, f.unit, 2)}, för "stämmer ungefär": ±${formatSv(cmp.looseTolerance, f.unit, 2)}. Beloppens storlek jämförs; riktningen (höjning eller sänkning) står i orden.`,
+      `Automatisk bedömning: ${cmp.verdict}. ${cmp.explanationSv}`,
+      `Andra dokument som söktes: ${ev.proposal.documents.filter((d) => d.dokId !== f.dokId).map((d) => `${d.typeSv} ${d.designation} "${d.title}"`).join("; ") || "inga"}`,
+    );
   } else if (ev.web) {
     lines.push(
       `Bedömningen bygger på webbsidor, inte en beräkning. Webbgranskarens dom: ${ev.web.verdict}. ${ev.web.summarySv}`,
@@ -84,7 +97,7 @@ ${contextAround(speech, ev)}
 <claim>
 Citat: "${c.quote}"
 Tal: "${c.numberText}" tolkat som ${stated}
-Storhet: ${c.quantitySv}; population: ${c.populationSv}; period: ${c.periodSv}${c.comparisonPeriodSv ? `; jämfört med ${c.comparisonPeriodSv}` : ""}; typ: ${c.claimType}
+${c.kind === "förslag" ? `Förslag av: ${c.proposerSv ?? "okänd"}; vad som föreslås: ${c.quantitySv};` : `Storhet: ${c.quantitySv};`} population: ${c.populationSv}; period: ${c.periodSv}${c.comparisonPeriodSv ? `; jämfört med ${c.comparisonPeriodSv}` : ""}; typ: ${c.claimType}
 ${c.notesSv ? `Extraktorns anteckning: ${c.notesSv}` : ""}
 </claim>
 

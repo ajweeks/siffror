@@ -193,6 +193,25 @@ export function getSpeech(id: string, rm = "2025/26"): Speech | null {
   return loadSpeeches(rm).find((s) => s.id === id) ?? null;
 }
 
+/**
+ * The speech a replik answers: the one just before it in the same debate (repliker alternate
+ * between two speakers). Null for anything that isn't a replik in the Riksdag data.
+ */
+export function answeredSpeech(speech: Speech): Speech | null {
+  if (!speech.replik || !speech.dokId || !/^\d+$/.test(speech.number)) return null;
+  const n = Number(speech.number) - 1;
+  if (n < 1) return null;
+  return getSpeech(`${speech.dokId}-${n}`, speech.rm || undefined);
+}
+
+/** The answered speech as context for the extractor, or undefined. */
+export function replyContext(speech: Speech, chars = 2500): string | undefined {
+  const prev = answeredSpeech(speech);
+  if (!prev) return undefined;
+  const text = prev.text.length > chars ? `${prev.text.slice(0, chars)}…` : prev.text;
+  return `${prev.speaker} (${prev.party}):\n${text}`;
+}
+
 // Let the database module resolve speech metadata without importing this file.
 import { setSpeechLookup } from "./db";
 setSpeechLookup((id) => getSpeech(id));

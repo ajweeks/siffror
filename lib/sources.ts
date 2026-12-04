@@ -4,7 +4,7 @@
 // verdicts are the model's reading of a page, and the viewer says so. Both lists are shown on the
 // About page and can be switched on and off per request.
 
-export type SourceKind = "pxweb2" | "pxweb1" | "eurostat";
+export type SourceKind = "pxweb2" | "pxweb1" | "eurostat" | "riksdagen";
 
 export interface StructuredSource {
   id: string;
@@ -84,6 +84,40 @@ export const STRUCTURED_SOURCES: StructuredSource[] = [
   },
 ];
 
+/**
+ * Riksdagen's documents (motions, propositions): where parties and the government state their
+ * proposals. Proposal claims are read here (lib/proposals.ts). Not a statistics database, so it is
+ * kept out of STRUCTURED_SOURCES and the table catalogue; only the cache and rate limit use it.
+ */
+export const RIKSDAGEN_DOCUMENTS: StructuredSource = {
+  id: "riksdagen",
+  kind: "riksdagen",
+  name: "Riksdagens dokument",
+  short: "Riksdagen",
+  url: "https://www.riksdagen.se/sv/dokument-och-lagar/",
+  base: "https://data.riksdagen.se",
+  descriptionSv: "Partiernas motioner (budgetmotioner, partimotioner och kommittémotioner) och regeringens propositioner, med budgetpropositionen. Här läses påståenden om vad ett parti eller regeringen föreslår.",
+  licenseSv: "Öppna data; ange Sveriges riksdag som källa.",
+  rate: 5,
+  enabled: true,
+};
+
+/**
+ * Party websites, cited only for claims about that party's own proposals (election manifestos,
+ * budget alternatives outside the Riksdag). Never for statistics: a party is the authority on what
+ * it proposes, not on how many people are unemployed.
+ */
+export const PARTY_SITES: Record<string, { domain: string; name: string }> = {
+  S: { domain: "socialdemokraterna.se", name: "Socialdemokraterna" },
+  M: { domain: "moderaterna.se", name: "Moderaterna" },
+  SD: { domain: "sd.se", name: "Sverigedemokraterna" },
+  C: { domain: "centerpartiet.se", name: "Centerpartiet" },
+  V: { domain: "vansterpartiet.se", name: "Vänsterpartiet" },
+  KD: { domain: "kristdemokraterna.se", name: "Kristdemokraterna" },
+  L: { domain: "liberalerna.se", name: "Liberalerna" },
+  MP: { domain: "mp.se", name: "Miljöpartiet" },
+};
+
 /** Eurostat datasets the checker knows, with Swedish labels for retrieval. */
 export const EUROSTAT_DATASETS: { code: string; labelSv: string; timeUnit: "Monthly" | "Quarterly" | "Annual" }[] = [
   { code: "une_rt_m", labelSv: "Arbetslöshet i EU-länder efter kön och ålder (procent av arbetskraften, säsongrensad och ej), månad", timeUnit: "Monthly" },
@@ -141,12 +175,15 @@ export interface SourceSettings {
   structured: string[];
   webDomains: string[];
   webFallback: boolean;
+  /** Check proposal claims against Riksdagen's documents (and the proposer's own website, with the web fallback). */
+  documents: boolean;
 }
 
 export const DEFAULT_SOURCE_SETTINGS: SourceSettings = {
   structured: STRUCTURED_SOURCES.filter((s) => s.enabled).map((s) => s.id),
   webDomains: WEB_SOURCES.filter((w) => w.enabled).map((w) => w.domain),
   webFallback: true,
+  documents: true,
 };
 
 /** Clamp whatever the browser sent to known ids. */
@@ -160,7 +197,8 @@ export function parseSourceSettings(raw: unknown): SourceSettings {
     structured: list(r.structured, ids, DEFAULT_SOURCE_SETTINGS.structured),
     webDomains: list(r.webDomains, domains, DEFAULT_SOURCE_SETTINGS.webDomains),
     webFallback: typeof r.webFallback === "boolean" ? r.webFallback : true,
+    documents: typeof r.documents === "boolean" ? r.documents : true,
   };
 }
 
-export const sourceById = (id: string) => STRUCTURED_SOURCES.find((s) => s.id === id);
+export const sourceById = (id: string) => STRUCTURED_SOURCES.find((s) => s.id === id) ?? (id === RIKSDAGEN_DOCUMENTS.id ? RIKSDAGEN_DOCUMENTS : undefined);

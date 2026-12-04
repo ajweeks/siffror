@@ -8,7 +8,9 @@ import { ComputeError, runQuery } from "./compute";
 import { extractClaims } from "./extract";
 import { addLlmUsage, NO_LLM_USAGE, type LlmUsage } from "./llm";
 import { planQuery } from "./plan";
-import { DEFAULT_SOURCE_SETTINGS, type SourceSettings } from "./sources";
+import { checkProposal } from "./proposals";
+import { replyContext } from "./riksdag";
+import { DEFAULT_SOURCE_SETTINGS, PARTY_SITES, type SourceSettings } from "./sources";
 import type { Claim, Evidence, SiffrorEvent, Speech, Verdict } from "./types";
 import { applyReview, DEFAULT_REVIEWER, NEEDS_REVIEW, reviewEvidence } from "./review";
 import { PIPELINE_VERSION } from "./version";
@@ -29,6 +31,11 @@ export interface PipelineOptions {
    * DEFAULT_REVIEWER. `null` skips it, for evals that measure the raw pipeline only.
    */
   reviewerModel?: string | null;
+  /**
+   * What the speech answers, for the extractor ("de vill skära ned…" needs to know who "de" are).
+   * Default: for a replik, the speech before it in the debate.
+   */
+  context?: string;
 }
 
 /** Which verdict an ineligible claim gets from the extractor's notes. */
@@ -80,6 +87,54 @@ async function tryWeb(ev: Evidence, speech: Speech, opts: PipelineOptions) {
   }
 }
 
+/** Domains the web fallback may read for a proposal: the proposer's own site, Riksdagen and the government. */
+export function proposalDomains(claim: Claim, sources: SourceSettings): string[] {
+  const party = claim.proposerSv ? PARTY_SITES[claim.proposerSv] : undefined;
+  return [...(party ? [party.domain] : []), ...["riksdagen.se", "regeringen.se"].filter((d) => sources.webDomains.includes(d))];
+}
+
+/**
+ * A proposal claim: read the proposer's motions or the government's propositions (lib/proposals.ts),
+ * and when they don't state the figure, the proposer's own web pages.
+ */
+async function checkProposalClaim(ev: Evidence, speech: Speech, opts: PipelineOptions, stage: (s: Evidence["stage"]) => void) {
+  const sources = opts.sources ?? DEFAULT_SOURCE_SETTINGS;
+  const claim = ev.claim;
+  if (!sources.documents) {
+    ev.verdict = "ej_kontrollerbar";
+    ev.reasonSv = "Påståendet gäller ett förslag, och kontrollen mot riksdagsdokument är avstängd.";
+    return;
+  }
+  if (!claim.proposerSv || claim.proposerSv === "okänd") {
+    ev.verdict = "ej_kontrollerbar";
+    ev.reasonSv = "Påståendet gäller ett förslag, men det framgår inte vems.";
+    return;
+  }
+  stage("fetching");
+  const out = await checkProposal(opts.llm, opts.plannerModel, claim, speech);
+  if (out.usage) ev.cost = addLlmUsage(ev.cost, out.usage);
+  ev.proposal = out.proposal;
+  ev.comparison = out.comparison;
+  ev.verdict = out.verdict;
+  ev.reasonSv = out.reasonSv;
+  ev.basis = out.comparison ? "dokument" : "ingen";
+  if (ev.verdict !== "ej_kontrollerbar" || !sources.webFallback) return;
+  const domains = proposalDomains(claim, sources);
+  if (!domains.length) return;
+  try {
+    const { web, cost } = await webCheck(opts.llm, opts.plannerModel, claim, speech, domains, "förslag");
+    ev.cost = addLlmUsage(ev.cost, cost);
+    ev.web = web;
+    if (web.verdict !== "ej_kontrollerbar") {
+      ev.verdict = web.verdict;
+      ev.basis = "webb";
+      ev.reasonSv = web.summarySv;
+    }
+  } catch (err) {
+    ev.error = `Webbkontrollen misslyckades: ${describeError(err)}`;
+  }
+}
+
 /** Run the evidence chain for one extracted claim. Never throws: failures land in `error`. */
 export async function checkClaim(claim: Claim, speech: Speech, opts: PipelineOptions, onStage?: (e: Evidence) => void): Promise<Evidence> {
   const started = Date.now();
@@ -109,6 +164,14 @@ export async function checkClaim(claim: Claim, speech: Speech, opts: PipelineOpt
     if (!claim.stated) {
       ev.verdict = "ej_kontrollerbar";
       ev.reasonSv = `Talet "${claim.numberText}" kunde inte tolkas som en siffra.`;
+      await reviewed();
+      stage("done");
+      return ev;
+    }
+    // A proposal is checked against the proposer's documents, not a statistics table. "Höjer med
+    // 400 kronor" is the proposal itself, so a change without a start period is fine here.
+    if (claim.kind === "förslag") {
+      await checkProposalClaim(ev, speech, opts, stage);
       await reviewed();
       stage("done");
       return ev;
@@ -177,7 +240,8 @@ export async function checkSpeech(speech: Speech, opts: PipelineOptions): Promis
   const started = Date.now();
   const emit = opts.emit ?? (() => {});
   emit({ type: "speech", speech });
-  const extracted = await extractClaims(opts.llm, speech, { model: opts.extractorModel, onPassages: (n) => emit({ type: "extracting", passages: n }) });
+  const context = opts.context ?? replyContext(speech);
+  const extracted = await extractClaims(opts.llm, speech, { model: opts.extractorModel, context, onPassages: (n) => emit({ type: "extracting", passages: n }) });
   let usage = extracted.usage;
   for (const c of extracted.claims) emit({ type: "claim", evidence: empty(c) });
   const limit = semaphore(opts.concurrency ?? 3);

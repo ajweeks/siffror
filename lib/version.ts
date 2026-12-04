@@ -8,8 +8,16 @@
 //    web accusations need a verbatim contradicting quote
 // 3  fraction parsing: "var 5:e", "varje femte", "två femtedelar" read as shares (were a bare
 //    number, a count or nothing), and a qualifier before a fraction ("nästan var femte") is kept
+// 4  proposal claims ("de vill skära ned 10 miljarder på a-kassan") are extracted as eligible and
+//    checked against the proposer's motions or the government's propositions (lib/proposals.ts),
+//    then the proposer's own website; before, they were "ej_kontrollerbar". Repliker are extracted
+//    with the speech they answer as context.
+// 5  web verdicts: the checked text republished on the web is not a source for itself, and code
+//    judges the source's figure at the usual margins (the stricter of reader and code wins);
+//    "öre" is a unit (75 öre = 0,75 kronor); the starting value of a proposed change ("från 7,4
+//    miljarder till 4") is not checked as the proposal; document search widens when it finds nothing
 
-export const PIPELINE_VERSION = 3;
+export const PIPELINE_VERSION = 5;
 
 /** The default minimum. Raise it, or set SIFFROR_MIN_VERSION, to retire older verdicts. */
 export const MIN_VALID_VERSION = 1;

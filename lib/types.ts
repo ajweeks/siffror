@@ -89,8 +89,18 @@ export interface Claim {
   notesSv: string;
   /** Terms the extractor suggests for finding the SCB table ("arbetslöshet AKU 15-74 år"). */
   searchTermsSv: string[];
+  /**
+   * What the figure describes: an outcome in statistics, or a proposal or decision by a party or
+   * the government ("V vill höja barnbidraget med 400 kronor"). Absent in older runs: statistik.
+   */
+  kind?: ClaimKind;
+  /** For proposals: whose proposal, as a party code (S, M, SD, …), "regeringen" or "okänd". */
+  proposerSv?: string;
   extractorModel: string;
 }
+
+export type ClaimKind = "statistik" | "förslag";
+export const CLAIM_KINDS: ClaimKind[] = ["statistik", "förslag"];
 
 export interface Selection {
   variableCode: string;
@@ -215,6 +225,42 @@ export interface WebCheck {
     /** For a PDF, the page the quote is on. */
     page?: number | null;
   }[];
+  /** The source's figure as the reader marked it in its summary, parsed and judged by code (absent in older runs). */
+  sourceFigure?: { text: string; value: number; unit: Unit; codeVerdict: Verdict; readerVerdict: Verdict } | null;
+}
+
+/** A proposal figure read in a Riksdag document (lib/proposals.ts). */
+export interface ProposalCheck {
+  model: string;
+  /** The documents searched, best first. */
+  documents: ProposalDocument[];
+  /** The document the figure was read in, or null when none stated it. */
+  found: (ProposalDocument & {
+    /** Verbatim passage containing the figure, verified against the document by code. */
+    quote: string;
+    figureText: string;
+    /** Multiplier declared by a table heading ("Miljoner kronor" = 1e6); 1 for figures in running text. */
+    scale: number;
+    value: number;
+    unit: Unit;
+    /** Who proposes it according to the document, and what the figure covers (years, gross or net). */
+    actorSv: string;
+    scopeSv: string;
+  }) | null;
+  /** hittad: the figure is there; annan_omfattning: the proposal is there, but its figure covers something else; saknas: not found. */
+  decision: "hittad" | "annan_omfattning" | "saknas";
+  reasoningSv: string;
+}
+
+export interface ProposalDocument {
+  dokId: string;
+  /** "Partimotion", "Proposition", … */
+  typeSv: string;
+  title: string;
+  /** "2025/26:100", or the motion's author line. */
+  designation: string;
+  date: string;
+  url: string;
 }
 
 /** The second check on a claim judged wrong (lib/review.ts). */
@@ -245,9 +291,11 @@ export interface Evidence {
   comparison: Comparison | null;
   /** Verdict when no query was possible (`ej_kontrollerbar`, `annan_källa`) or the pipeline failed. */
   verdict: Verdict | null;
-  /** How the verdict was reached: computed from a table, read from trusted web pages, or neither. */
-  basis: "beräknad" | "webb" | "ingen";
+  /** How the verdict was reached: computed from a table, read in a Riksdag document, read from trusted web pages, or neither. */
+  basis: "beräknad" | "dokument" | "webb" | "ingen";
   web: WebCheck | null;
+  /** For proposal claims: the documents searched and the figure found. Absent in older runs. */
+  proposal?: ProposalCheck | null;
   /** Present when the verdict accused the speaker and went to the second check. */
   review?: Review | null;
   reasonSv: string | null;

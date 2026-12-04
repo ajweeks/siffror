@@ -8,8 +8,8 @@ import { locate } from "litmus/lib/text";
 import { addLlmUsage, NO_LLM_USAGE, structured, type LlmUsage } from "./llm";
 import { parseSwedishNumber } from "./numbers";
 import { EXTRACT_SYSTEM, extractUser } from "./prompts";
-import type { Claim, ClaimType, Speech, Topic, Unit } from "./types";
-import { CLAIM_TYPES, TOPICS } from "./types";
+import type { Claim, ClaimKind, ClaimType, Speech, Topic, Unit } from "./types";
+import { CLAIM_KINDS, CLAIM_TYPES, TOPICS } from "./types";
 
 export const ExtractionSchema = z.object({
   claims: z.array(
@@ -25,6 +25,8 @@ export const ExtractionSchema = z.object({
       eligible: z.boolean(),
       notes_sv: z.string(),
       search_terms_sv: z.array(z.string()),
+      kind: z.enum(CLAIM_KINDS as [ClaimKind, ...ClaimKind[]]),
+      proposer_sv: z.string(),
     }),
   ),
 });
@@ -69,7 +71,27 @@ export interface ExtractResult {
   passages: number;
 }
 
-export async function extractClaims(llm: Llm, speech: Speech, opts: { model: string; onPassages?: (n: number) => void }): Promise<ExtractResult> {
+/** A party code, "regeringen" or "okänd", from whatever the model wrote. */
+/**
+ * True when a proposal's figure is the starting point of a change, not the proposal: "7,4
+ * miljarder" in "går från 7,4 miljarder till 4 miljarder". Compared as if proposed, the old level
+ * looks like the speaker's error.
+ */
+export function isStartingValue(quote: string, numberText: string): boolean {
+  const at = locate(quote, numberText);
+  if (!at) return false;
+  return /\bfrån\s*$/i.test(quote.slice(0, at[0])) && /^[^.;!?]{0,40}?\btill\s+(?:cirka\s+|omkring\s+|drygt\s+|knappt\s+|ungefär\s+)?\d/i.test(quote.slice(at[1]));
+}
+
+export function normalizeProposer(raw: string): string {
+  const t = raw.trim();
+  const code = t.toUpperCase();
+  if (["S", "M", "SD", "V", "C", "KD", "L", "MP"].includes(code)) return code;
+  if (/regering|tidö/i.test(t)) return "regeringen";
+  return "okänd";
+}
+
+export async function extractClaims(llm: Llm, speech: Speech, opts: { model: string; onPassages?: (n: number) => void; context?: string }): Promise<ExtractResult> {
   const passages = splitPassages(speech.text);
   opts.onPassages?.(passages.length);
   const claims: Claim[] = [];
@@ -78,7 +100,7 @@ export async function extractClaims(llm: Llm, speech: Speech, opts: { model: str
   // Passages of one speech are extracted concurrently; there are rarely more than three.
   const results = await Promise.all(
     passages.map((p) =>
-      structured(llm, { model: opts.model, system: EXTRACT_SYSTEM, user: extractUser(speech, p.text), schema: ExtractionSchema, name: "claims", effort: "medium" }),
+      structured(llm, { model: opts.model, system: EXTRACT_SYSTEM, user: extractUser(speech, p.text, opts.context), schema: ExtractionSchema, name: "claims", effort: "medium" }),
     ),
   );
   results.forEach((res, i) => {
@@ -99,6 +121,7 @@ export async function extractClaims(llm: Llm, speech: Speech, opts: { model: str
       const phrase = inQuote ? numberText : quote;
       const before = inQuote ? quote.slice(0, inQuote[0]) : "";
       const stated = parseSwedishNumber(phrase, { defaultUnit: defaultUnit(item), before });
+      const startingValue = item.kind === "förslag" && isStartingValue(quote, numberText);
       claims.push({
         claimId: id,
         speechId: speech.id,
@@ -113,9 +136,11 @@ export async function extractClaims(llm: Llm, speech: Speech, opts: { model: str
         comparisonPeriodSv: item.comparison_period_sv.trim(),
         claimType: item.claim_type,
         topic: item.topic,
-        eligible: item.eligible,
-        notesSv: item.notes_sv.trim(),
+        eligible: item.eligible && !startingValue,
+        notesSv: startingValue ? [item.notes_sv.trim(), "Utgångsvärdet i en förändring (från … till …), inte själva förslaget."].filter(Boolean).join(" ") : item.notes_sv.trim(),
         searchTermsSv: item.search_terms_sv.map((s) => s.trim()).filter(Boolean).slice(0, 8),
+        kind: item.kind,
+        ...(item.kind === "förslag" ? { proposerSv: normalizeProposer(item.proposer_sv) } : {}),
         extractorModel: opts.model,
       });
     }

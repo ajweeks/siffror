@@ -58,6 +58,9 @@ const StaleTag = () => (
 );
 
 /** The first sentence of an explanation, for the compact card. */
+/** An error type is only shown while the verdict still accuses the speaker (not after the second check withdrew it). */
+const isError = (ev: Evidence) => ev.verdict === "stämmer_inte" || ev.verdict === "vilseledande";
+
 export function firstSentence(text: string): string {
   const m = text.match(/^.+?[.!?](?=\s+[A-ZÅÄÖ0-9"”(]|$)/s);
   return (m ? m[0] : text).trim();
@@ -92,8 +95,9 @@ export function CompactClaimCard({ ev, active, label, onSelect }: { ev: Evidence
       <div className="sfc__head">
         <VerdictPill ev={ev} />
         {ev.stale && <StaleTag />}
-        {!ev.stale && ev.comparison?.errorType && <span className="tag tag--err">{ERROR_LABEL[ev.comparison.errorType]}</span>}
+        {!ev.stale && ev.comparison?.errorType && isError(ev) && <span className="tag tag--err">{ERROR_LABEL[ev.comparison.errorType]}</span>}
         {ev.basis === "webb" && <span className="tag tag--basis-webb">{BASIS_LABEL.webb}</span>}
+        {ev.basis === "dokument" && <span className="tag tag--basis-dokument">{BASIS_LABEL.dokument}</span>}
         {ev.review?.outcome === "bekräftad" && (
           <span className="tag tag--reviewed" title="En andra, starkare modell har prövat om talaren kan ha rätt och bekräftat felet.">
             Dubbelkontrollerad
@@ -111,6 +115,14 @@ export function CompactClaimCard({ ev, active, label, onSelect }: { ev: Evidence
             {ev.computation!.sourceShort} <b>{computed}</b>{" "}
             <a href={sourceLinks(ev.computation!).data ?? sourceLinks(ev.computation!).table} target="_blank" rel="noreferrer noopener" onClick={stop} title={ev.computation!.tableLabel}>
               {sourceLinks(ev.computation!).data ? `siffrorna hos ${ev.computation!.sourceShort} ↗` : "tabellen ↗"}
+            </a>
+          </span>
+        )}
+        {ev.proposal?.found && (
+          <span>
+            {ev.proposal.found.typeSv.toLowerCase()} <b>{formatSv(ev.proposal.found.value, ev.proposal.found.unit, 2)}</b>{" "}
+            <a href={ev.proposal.found.url} target="_blank" rel="noreferrer noopener" onClick={stop} title={`${ev.proposal.found.title}: "${ev.proposal.found.quote}"`}>
+              dokumentet ↗
             </a>
           </span>
         )}
@@ -200,9 +212,9 @@ export function ClaimCard({
       <div className="sfc__head">
         <VerdictPill ev={ev} />
         {ev.stale && <StaleTag />}
-        {ev.comparison?.errorType && <span className="tag tag--err">{ERROR_LABEL[ev.comparison.errorType]}</span>}
+        {ev.comparison?.errorType && isError(ev) && <span className="tag tag--err">{ERROR_LABEL[ev.comparison.errorType]}</span>}
         {done && ev.verdict && ev.verdict !== "ej_kontrollerbar" && ev.verdict !== "annan_källa" && (
-          <span className={`tag tag--basis-${ev.basis}`} title={ev.basis === "beräknad" ? "Siffran är hämtad ur en tabell och beräknad av programkod" : "Modellen läste betrodda webbsidor; ingen beräkning"}>
+          <span className={`tag tag--basis-${ev.basis}`} title={ev.basis === "beräknad" ? "Siffran är hämtad ur en tabell och beräknad av programkod" : ev.basis === "dokument" ? "Siffran är kopierad ur förslagsställarens motion eller proposition och jämförd av programkod" : "Modellen läste betrodda webbsidor; ingen beräkning"}>
             {BASIS_LABEL[ev.basis]}
             {ev.computation ? ` · ${ev.computation.sourceShort}` : ""}
           </span>
@@ -225,7 +237,7 @@ export function ClaimCard({
         <dd>
           <b>{stated}</b>
           {c.stated && c.stated.modifier !== "exakt" ? ` (${c.stated.modifier})` : ""} <span className="muted">
-            {c.quantitySv}, {c.populationSv}, {c.periodSv}
+            {c.kind === "förslag" ? `förslag${c.proposerSv && c.proposerSv !== "okänd" ? ` av ${c.proposerSv}` : ""}: ${c.quantitySv}, ${c.periodSv}` : `${c.quantitySv}, ${c.populationSv}, ${c.periodSv}`}
             {c.comparisonPeriodSv ? ` (från ${c.comparisonPeriodSv})` : ""}
           </span>
         </dd>
@@ -236,6 +248,17 @@ export function ClaimCard({
               <b>{computed}</b>{" "}
               <a href={sourceLinks(ev.computation!).data ?? sourceLinks(ev.computation!).table} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>
                 {sourceLinks(ev.computation!).data ? `Visa siffrorna hos ${ev.computation!.sourceShort} ↗` : `Tabellen hos ${ev.computation!.sourceShort} ↗`}
+              </a>
+            </dd>
+          </>
+        )}
+        {ev.proposal?.found && (
+          <>
+            <dt>{ev.proposal.found.typeSv}</dt>
+            <dd>
+              <b>{formatSv(ev.proposal.found.value, ev.proposal.found.unit, 2)}</b>{" "}
+              <a href={ev.proposal.found.url} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>
+                {ev.proposal.found.designation.split(",")[0]} ↗
               </a>
             </dd>
           </>
@@ -305,6 +328,45 @@ export function ClaimCard({
                   <li key={i}>{line}</li>
                 ))}
               </ul>
+            </>
+          )}
+          {ev.proposal && (
+            <>
+              <h4>Riksdagsdokument ({ev.proposal.model})</h4>
+              {ev.proposal.found && (
+                <>
+                  <p className="small">
+                    <a href={ev.proposal.found.url} target="_blank" rel="noreferrer noopener">
+                      {ev.proposal.found.typeSv} {ev.proposal.found.designation}: {ev.proposal.found.title} ↗
+                    </a>{" "}
+                    <span className="muted">({ev.proposal.found.date})</span>
+                  </p>
+                  <blockquote className="small">{ev.proposal.found.quote}</blockquote>
+                  <p className="small">
+                    &quot;{ev.proposal.found.figureText}&quot;
+                    {ev.proposal.found.scale !== 1 ? ` × ${formatSv(ev.proposal.found.scale, "antal")} (tabellens rubrik)` : ""} = {formatSv(ev.proposal.found.value, ev.proposal.found.unit, 2)}
+                    {ev.proposal.found.actorSv ? ` · förslagsställare: ${ev.proposal.found.actorSv}` : ""}
+                    {ev.proposal.found.scopeSv ? ` · ${ev.proposal.found.scopeSv}` : ""}
+                  </p>
+                  <p className="small muted">Citatet är kontrollerat ordagrant mot dokumentet och siffran jämförd av programkod. Språkmodellen pekar bara ut avsnittet.</p>
+                </>
+              )}
+              {ev.proposal.reasoningSv && <p className="small">{ev.proposal.reasoningSv}</p>}
+              {ev.proposal.documents.length > 0 && (
+                <details className="small">
+                  <summary>{ev.proposal.documents.length} dokument genomsökta</summary>
+                  <ul>
+                    {ev.proposal.documents.map((d) => (
+                      <li key={d.dokId}>
+                        <a href={d.url} target="_blank" rel="noreferrer noopener">
+                          {d.typeSv} {d.designation}: {d.title}
+                        </a>{" "}
+                        <span className="muted">{d.date}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </>
           )}
           {ev.web && (

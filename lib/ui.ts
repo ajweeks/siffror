@@ -32,7 +32,7 @@ export const STAGE_LABEL: Record<Evidence["stage"], string> = {
   error: "Fel",
 };
 
-export const BASIS_LABEL: Record<Evidence["basis"], string> = { beräknad: "Beräknad ur tabell", webb: "Läst på webben", ingen: "Ej kontrollerad" };
+export const BASIS_LABEL: Record<Evidence["basis"], string> = { beräknad: "Beräknad ur tabell", dokument: "Läst i riksdagsdokument", webb: "Läst på webben", ingen: "Ej kontrollerad" };
 
 export const TOPIC_LABEL: Record<string, string> = { befolkning: "Befolkning", arbetsmarknad: "Arbetsmarknad", priser: "Priser", annat: "Annat" };
 
