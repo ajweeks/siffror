@@ -82,7 +82,6 @@ export function llmFromEnv(): Llm {
   set("deepseek", env.DEEPSEEK_API_KEY);
   set("alibaba", env.DASHSCOPE_API_KEY ?? env.ALIBABA_API_KEY);
   set("zai", env.ZAI_API_KEY);
-  set("nvidia", env.NVIDIA_API_KEY);
   set("openrouter", env.OPENROUTER_API_KEY);
   return new Llm(keys);
 }
