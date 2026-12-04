@@ -6,8 +6,10 @@
 // 1  everything before versions were recorded (evidence without `version`)
 // 2  second check on every error (review.ts), complement shares, 5 % margin,
 //    web accusations need a verbatim contradicting quote
+// 3  fraction parsing: "var 5:e", "varje femte", "två femtedelar" read as shares (were a bare
+//    number, a count or nothing), and a qualifier before a fraction ("nästan var femte") is kept
 
-export const PIPELINE_VERSION = 2;
+export const PIPELINE_VERSION = 3;
 
 /** The default minimum. Raise it, or set SIFFROR_MIN_VERSION, to retire older verdicts. */
 export const MIN_VALID_VERSION = 1;

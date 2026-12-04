@@ -3,7 +3,7 @@
 // another group, percent for percentage points). All rules here are deterministic.
 
 import { inferUnit, type Probes } from "./compute";
-import { formatSv } from "./numbers";
+import { formatStatedSv, formatSv, fractionSv, normalizeSv, readFraction } from "./numbers";
 import type { JsonStat } from "./stats";
 import type { Alternative, Claim, Comparison, Computation, ErrorType, StatedValue, StatQuery, Unit, Verdict } from "./types";
 
@@ -213,7 +213,10 @@ export function compare(claim: Claim, q: StatQuery, ds: JsonStat, computation: C
   const revisionPossible = computation.tableUpdated.slice(0, 10) > speechDate;
   const src = computation.sourceShort || "Källan";
   const isRank = q.operation === "rank";
-  const fmtC = isRank ? `plats ${computation.result}` : formatSv(computation.result, computation.resultUnit, 2);
+  // A speaker who said "var femte" reads the result best as a fraction too: "15 procent (ungefär var sjunde)".
+  const saidFraction = stated0.unit === "procent" && readFraction(normalizeSv(stated0.text)) !== null;
+  const asFraction = saidFraction && computation.resultUnit === "procent" ? fractionSv(computation.result) : null;
+  const fmtC = isRank ? `plats ${computation.result}` : formatSv(computation.result, computation.resultUnit, 2) + (asFraction ? ` (${asFraction})` : "");
   if (!stated) {
     return {
       verdict: "ej_kontrollerbar",
@@ -231,7 +234,7 @@ export function compare(claim: Claim, q: StatQuery, ds: JsonStat, computation: C
   const { verdict, strict, loose } = judge(stated, computation.result);
   const diff = computation.result - stated.value;
   const relDiff = computation.result === 0 ? null : Math.abs(diff) / Math.abs(computation.result);
-  const fmtS = isRank ? `plats ${stated.value}` : formatSv(stated.value, stated.unit, 2);
+  const fmtS = isRank ? `plats ${stated.value}` : stated === stated0 ? formatStatedSv(stated, 2) : formatSv(stated.value, stated.unit, 2);
   const sens = sensitivity(q, ds, probes);
   let errorType: ErrorType | null = null;
   let alternatives: Alternative[] = [];
@@ -261,7 +264,7 @@ export function compare(claim: Claim, q: StatQuery, ds: JsonStat, computation: C
         revisionPossible,
         alternatives: [],
         sensitivity: sens,
-        explanationSv: `${src}: ${fmtC}; talaren: ${fmtS}. Talarens siffra stämmer med den motsatta andelen (100 − ${fmtC} = ${formatSv(opposite, "procent", 2)}), så påståendet gäller troligen andelen som ${q.complement ? "har" : "inte har"} egenskapen. Bedöms inte automatiskt.`,
+        explanationSv: `${src}: ${fmtC}; talaren: ${fmtS}. Talarens siffra stämmer med den motsatta andelen (100 − ${formatSv(computation.result, "procent", 2)} = ${formatSv(opposite, "procent", 2)}), så påståendet gäller troligen andelen som ${q.complement ? "har" : "inte har"} egenskapen. Bedöms inte automatiskt.`,
       };
     }
   }

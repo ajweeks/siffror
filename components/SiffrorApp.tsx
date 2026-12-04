@@ -5,6 +5,7 @@ import { authHeaders, loadKeys, saveKeys } from "litmus/lib/client";
 import type { Provider } from "litmus/lib/providers";
 import { PROVIDERS } from "litmus/lib/providers";
 import { keyPlaceholder, keyProblemSv, missingKeyMessage } from "@/lib/keys";
+import { markSpans } from "@/lib/claimSpan";
 import type { Evidence, SiffrorEvent, Speech } from "@/lib/types";
 import { VERDICT_LABEL } from "@/lib/types";
 import { dateSv, highlightParts, isProblem, loadModelSettings, loadSourceSettings, loadView, missingKeys, PARTIES, readNdjson, saveView, VERDICT_ORDER, verdictClass, verdictLabel, withoutParty, type ClaimView } from "@/lib/ui";
@@ -583,19 +584,10 @@ function Dots({ counts }: { counts: Record<string, number> }) {
   );
 }
 
-/** The speech with each claim's span marked. Paragraphs are split on blank lines. */
+/** The speech with each claim's span marked (see lib/claimSpan.ts). Paragraphs are split on blank lines. */
 function SpeechText({ text, evidence, active, onSelect, errorsOnly }: { text: string; evidence: Evidence[]; active: string | null; onSelect: (id: string | null) => void; errorsOnly: boolean }) {
-  const spans = useMemo(() => {
-    const out: { start: number; end: number; ev: Evidence }[] = [];
-    let last = 0;
-    for (const ev of evidence) {
-      const { charStart, charEnd } = ev.claim;
-      if (charStart < 0 || charStart < last || charEnd > text.length) continue;
-      out.push({ start: charStart, end: charEnd, ev });
-      last = charEnd;
-    }
-    return out;
-  }, [text, evidence]);
+  // Claims sharing a sentence mark only their number phrase, so none of them is hidden.
+  const spans = useMemo(() => markSpans(text, evidence).map(({ start, end, item }) => ({ start, end, ev: item })), [text, evidence]);
 
   const paragraphs = useMemo(() => {
     const out: { start: number; end: number }[] = [];

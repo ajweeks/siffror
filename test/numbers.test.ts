@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { formatSv, parseSwedishNumber, precisionExponent } from "../lib/numbers";
+import { formatStatedSv, formatSv, fractionSv, parseSwedishNumber, precisionExponent } from "../lib/numbers";
 
 const p = (s: string, defaultUnit?: "procent" | "antal") => parseSwedishNumber(s, { defaultUnit });
 
@@ -165,5 +165,50 @@ describe("ordinals", () => {
     assert.equal(parseSwedishNumber("högst i EU")!.value, 1);
     assert.equal(parseSwedishNumber("den högsta nivån i Norden")!.value, 1);
     assert.equal(parseSwedishNumber("halverades")!.value, 0.5);
+  });
+});
+
+describe("fractions both ways", () => {
+  it("reads every way of saying a fraction", () => {
+    for (const [text, value] of [
+      ["var femte", 20], ["vart femte", 20], ["varje femte", 20], ["var 5:e", 20], ["var 10:e elev", 10],
+      ["en av fem", 20], ["1 av 5", 20], ["en femtedel", 20], ["två femtedelar", 40], ["tre tiondelar", 30],
+      ["var tjugonde", 5], ["en kvart", 25], ["varannan", 50], ["hälften", 50], ["två tredjedelar", 66.7],
+    ] as const) {
+      const v = p(text);
+      assert.equal(v?.value, value, text);
+      assert.equal(v?.unit, "procent", text);
+    }
+  });
+  it("keeps the qualifier before a fraction", () => {
+    assert.equal(p("nästan var femte")!.modifier, "nästan");
+    assert.equal(p("drygt var tredje")!.modifier, "drygt");
+    assert.equal(p("knappt nio av tio")!.modifier, "knappt");
+    assert.equal(parseSwedishNumber("var femte", { before: "där nästan" })!.modifier, "nästan");
+  });
+  it("does not take multipliers or ranks for shares", () => {
+    assert.equal(p("en halv miljon")!.value, 500_000);
+    assert.equal(p("halva miljonen")!.value, 500_000);
+    assert.equal(p("5:e högsta")!.value, 5);
+    assert.equal(p("5:e högsta")!.unit, "annan");
+  });
+  it("turns a percentage back into the fraction a speaker would say", () => {
+    assert.equal(fractionSv(20), "var femte");
+    assert.equal(fractionSv(33.3), "var tredje");
+    assert.equal(fractionSv(50), "hälften");
+    assert.equal(fractionSv(75), "tre av fyra");
+    assert.equal(fractionSv(90), "nio av tio");
+    assert.equal(fractionSv(15), "ungefär var sjunde");
+    assert.equal(fractionSv(99), null);
+    assert.equal(fractionSv(0), null);
+  });
+  it("round-trips: every fraction word parses to a share that formats back to it", () => {
+    for (const text of ["var tredje", "var fjärde", "var femte", "var sjätte", "var sjunde", "var åttonde", "var nionde", "var tionde", "var tjugonde", "hälften", "två av tre", "tre av fyra", "nio av tio"]) {
+      assert.equal(fractionSv(p(text)!.value), text);
+    }
+  });
+  it("shows the speaker's fraction with its percentage", () => {
+    assert.equal(formatStatedSv(p("var femte")!), "var femte (20 procent)");
+    assert.equal(formatStatedSv(p("8,7 procent")!), "8,7 procent");
   });
 });

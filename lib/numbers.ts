@@ -42,27 +42,84 @@ const MODIFIERS: [RegExp, Modifier][] = [
   [/^(högst|max|maximalt|som mest)$/, "högst"],
 ];
 
-/** "var tredje" → 1/3, "varannan" → 1/2, "hälften" → 1/2, "en fjärdedel" → 1/4 ... */
-const FRACTIONS: [RegExp, number][] = [
-  [/\bvarannan\b|\bvartannat\b|\bhälften\b|\bhalva\b/, 1 / 2],
-  [/\bvar tredje\b|\bvart tredje\b|\ben tredjedel\b/, 1 / 3],
-  [/\btvå tredjedelar\b/, 2 / 3],
-  [/\bvar fjärde\b|\bvart fjärde\b|\ben fjärdedel\b|\ben kvart\b/, 1 / 4],
-  [/\btre fjärdedelar\b/, 3 / 4],
-  [/\bvar femte\b|\bvart femte\b|\ben femtedel\b/, 1 / 5],
-  [/\bvar sjätte\b|\bvart sjätte\b|\ben sjättedel\b/, 1 / 6],
-  [/\bvar sjunde\b|\bvart sjunde\b/, 1 / 7],
-  [/\bvar åttonde\b|\bvart åttonde\b/, 1 / 8],
-  [/\bvar nionde\b|\bvart nionde\b/, 1 / 9],
-  [/\bvar tionde\b|\bvart tionde\b|\ben tiondel\b/, 1 / 10],
-  [/\bvar elfte\b|\bvart elfte\b/, 1 / 11],
-  [/\bvar tolfte\b|\bvart tolfte\b/, 1 / 12],
-  [/\bvar femtonde\b|\bvart femtonde\b/, 1 / 15],
-  [/\bvar tjugonde\b|\bvart tjugonde\b/, 1 / 20],
-  [/\bvar hundrade\b/, 1 / 100],
-];
+/** Ordinal words as denominators: "var femte" is 1/5. */
+const ORDINALS: Record<string, number> = {
+  andra: 2, tredje: 3, fjärde: 4, femte: 5, sjätte: 6, sjunde: 7, åttonde: 8, nionde: 9, tionde: 10,
+  elfte: 11, tolfte: 12, trettonde: 13, fjortonde: 14, femtonde: 15, sextonde: 16, sjuttonde: 17, artonde: 18, nittonde: 19,
+  tjugonde: 20, trettionde: 30, fyrtionde: 40, femtionde: 50, hundrade: 100, tusende: 1000,
+};
+/** "en femtedel", "två tredjedelar": the fraction nouns, by denominator. */
+const PART_NOUNS: Record<string, number> = {
+  tredjedel: 3, fjärdedel: 4, femtedel: 5, sjättedel: 6, sjundedel: 7, åttondel: 8, niondel: 9, tiondel: 10,
+  tolftedel: 12, femtondel: 15, tjugondel: 20, hundradel: 100, tusendel: 1000,
+};
+const ORD_RE = Object.keys(ORDINALS).join("|");
+const PART_RE = Object.keys(PART_NOUNS).join("|");
 
-const ORDINAL_WORDS: Record<string, number> = { två: 2, tre: 3, fyra: 4, fem: 5, sex: 6, sju: 7, åtta: 8, nio: 9, tio: 10 };
+/**
+ * A share stated as a fraction, as a fraction of 1, and where in `text` the phrase starts (for
+ * the qualifier before it). "var femte", "varje 5:e", "en av fem", "två femtedelar", "hälften",
+ * "varannan", "tre fjärdedelar". `text` must already be normalised (normalizeSv).
+ */
+export function readFraction(text: string): { fraction: number; index: number } | null {
+  let m = text.match(/\b(?:varannan|vartannat|hälften|halva)\b/);
+  if (m && !/\bhalva\s+(miljon|miljard|tusen)/.test(text)) return { fraction: 1 / 2, index: m.index! };
+  m = text.match(new RegExp(`\\b(?:var|vart|varje)\\s+(${ORD_RE}|\\d+:?[ea])(?![a-zåäö])`));
+  if (m) {
+    const n = /^\d/.test(m[1]) ? parseInt(m[1], 10) : ORDINALS[m[1]];
+    if (n >= 2) return { fraction: 1 / n, index: m.index! };
+  }
+  m = text.match(new RegExp(`(?:^|\\s)(\\S+)\\s+(${PART_RE})(?:ar|en|arna)?(?![a-zåäö])`));
+  if (m) {
+    const k = m[1] === "en" || m[1] === "ett" ? 1 : wordOrNumeral(m[1]);
+    const n = PART_NOUNS[m[2]];
+    if (k !== null && k > 0 && k <= n) return { fraction: k / n, index: m.index! + (m[0].length - m[0].trimStart().length) };
+  }
+  m = text.match(/\ben kvart\b/);
+  if (m && !/\bkvarts?\s+(miljon|miljard|tusen)/.test(text)) return { fraction: 1 / 4, index: m.index! };
+  // "nio av tio", "sju av tio svenskar", "tre av fyra", "1 av 5".
+  m = text.match(/(?:^|\s)(\S+) av (\S+)/);
+  if (m) {
+    const a = wordOrNumeral(m[1]);
+    const b = wordOrNumeral(m[2]);
+    if (a !== null && b !== null && b > 0 && a <= b && b <= 1000) return { fraction: a / b, index: m.index! + (m[0].length - m[0].trimStart().length) };
+  }
+  return null;
+}
+
+const ORDINAL_OF: Record<number, string> = Object.fromEntries(Object.entries(ORDINALS).map(([w, n]) => [n, w]));
+const CARDINAL_OF: Record<number, string> = { 1: "en", 2: "två", 3: "tre", 4: "fyra", 5: "fem", 6: "sex", 7: "sju", 8: "åtta", 9: "nio", 10: "tio" };
+
+/**
+ * A percentage as the fraction a Swedish speaker would say: 20 → "var femte", 50 → "hälften",
+ * 75 → "tre av fyra", 15 → "ungefär var sjunde". The reverse of readFraction, for showing a
+ * computed share next to a speaker's "var femte". Null outside 0–100 % or when no simple fraction
+ * is within 10 % (relative) and 3 percentage points of the value. Only for display; verdicts never use it.
+ */
+export function fractionSv(percent: number): string | null {
+  if (!(percent > 0 && percent < 100)) return null;
+  const p = percent / 100;
+  const options: { f: number; text: string }[] = [{ f: 1 / 2, text: "hälften" }];
+  for (let n = 3; n <= 20; n++) if (ORDINAL_OF[n]) options.push({ f: 1 / n, text: `var ${ORDINAL_OF[n]}` });
+  for (const n of [3, 4, 5, 10]) for (let k = 2; k < n; k++) if (gcd(k, n) === 1) options.push({ f: k / n, text: `${CARDINAL_OF[k]} av ${CARDINAL_OF[n]}` });
+  let best: { f: number; text: string; rel: number } | null = null;
+  for (const o of options) {
+    const rel = Math.abs(p - o.f) / o.f;
+    if (!best || rel < best.rel) best = { ...o, rel };
+  }
+  // Within 10 % of the fraction and 3 percentage points: 99 % is not "ungefär nio av tio".
+  if (!best || best.rel > 0.1 || Math.abs(p - best.f) > 0.03) return null;
+  return best.rel <= 0.01 ? best.text : `ungefär ${best.text}`;
+}
+
+const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+
+/** The stated value for a reader: "var femte (20 procent)" for a fraction, else as formatSv. */
+export function formatStatedSv(stated: StatedValue, maxDecimals = 2): string {
+  const n = formatSv(stated.value, stated.unit, maxDecimals);
+  if (stated.unit !== "procent") return n;
+  return readFraction(normalizeSv(stated.text)) ? `${stated.text} (${n})` : n;
+}
 
 /** Collapse all whitespace variants (NBSP, narrow NBSP, thin space) and lower-case. */
 export function normalizeSv(text: string): string {
@@ -206,28 +263,19 @@ export function parseSwedishNumber(raw: string, opts: ParseOptions = {}): Stated
     if (factor) return { value: factor, unit: "gånger", precisionExp: 0, modifier: modifierIn(text), text: raw.trim() };
   }
 
-  // Fractions: a share in percent.
-  for (const [re, frac] of FRACTIONS) {
-    if (re.test(text)) {
-      const value = Math.round(frac * 1000) / 10;
-      return { value, unit: "procent", precisionExp: 0, modifier: modifierIn(text), text: raw.trim() };
-    }
-  }
-  // "nio av tio", "sju av tio svenskar", "tre av fyra".
-  const ofM = text.match(/(?:^|\s)(\S+) av (\S+)/);
-  if (ofM) {
-    const a = wordOrNumeral(ofM[1]);
-    const b = wordOrNumeral(ofM[2]);
-    if (a !== null && b !== null && b > 0 && a <= b && b <= 1000) {
-      return { value: Math.round((a / b) * 1000) / 10, unit: "procent", precisionExp: 0, modifier: modifierIn(text), text: raw.trim() };
-    }
+  // Fractions: a share in percent. The qualifier is what precedes the fraction ("nästan var femte").
+  const frac = readFraction(text);
+  if (frac) {
+    let modifier = modifierIn(text.slice(0, frac.index));
+    if (modifier === "exakt" && opts.before) modifier = modifierIn(normalizeSv(opts.before).split(" ").slice(-3).join(" "));
+    return { value: Math.round(frac.fraction * 1000) / 10, unit: "procent", precisionExp: 0, modifier, text: raw.trim() };
   }
   // Ordinals for rank claims: "tredje högsta", "näst högst" (= 2), "femte lägsta".
   const ORD: Record<string, number> = { första: 1, högst: 1, lägst: 1, näst: 2, andra: 2, tredje: 3, fjärde: 4, femte: 5, sjätte: 6, sjunde: 7, åttonde: 8, nionde: 9, tionde: 10 };
-  const ordM = text.match(/\b(första|näst|andra|tredje|fjärde|femte|sjätte|sjunde|åttonde|nionde|tionde|\d+:[ea])\b(?=.*\b(högst|lägst|störst|minst|bäst|sämst|flest|färst)\w*)|(?:^|\bden |\bdet )(högst|lägst|störst)a?\b/);
+  const ordM = text.match(/\b(första|näst|andra|tredje|fjärde|femte|sjätte|sjunde|åttonde|nionde|tionde|\d+:?[ea])\b(?=.*\b(högst|lägst|störst|minst|bäst|sämst|flest|färst)\w*)|(?:^|\bden |\bdet )(högst|lägst|störst)a?\b/);
   if (ordM) {
     const w = ordM[1] ?? ordM[3];
-    const n = /^\d/.test(w) ? Number(w.split(":")[0]) : ORD[w];
+    const n = /^\d/.test(w) ? parseInt(w, 10) : ORD[w];
     if (n) return { value: n, unit: "annan", precisionExp: 0, modifier: "exakt", text: raw.trim() };
   }
   const first = readNumber(text, 0, opts);

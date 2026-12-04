@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { formatSv } from "@/lib/numbers";
+import { numberInQuote } from "@/lib/claimSpan";
+import { formatStatedSv, formatSv } from "@/lib/numbers";
 import type { ErrorType, Evidence, Verdict, WebCheck } from "@/lib/types";
 import { isHttpUrl, withTextFragment } from "litmus/lib/links";
 import { ERROR_LABEL, VERDICT_LABEL, VERDICTS } from "@/lib/types";
@@ -62,13 +63,26 @@ export function firstSentence(text: string): string {
   return (m ? m[0] : text).trim();
 }
 
+/** The quote with the claim's own number emphasised, since one sentence can hold several claims. */
+function Quote({ claim }: { claim: Evidence["claim"] }) {
+  const at = numberInQuote(claim);
+  if (!at) return <div className="sfc__quote">”{claim.quote}”</div>;
+  return (
+    <div className="sfc__quote">
+      ”{claim.quote.slice(0, at[0])}
+      <span className="sfc__num">{claim.quote.slice(at[0], at[1])}</span>
+      {claim.quote.slice(at[1])}”
+    </div>
+  );
+}
+
 /**
  * The speech view's card: the verdict, the claim, the two figures with a link to the source,
  * and one sentence. Everything else (query, trace, model, cost, labels) is in the claims database.
  */
 export function CompactClaimCard({ ev, active, label, onSelect }: { ev: Evidence; active: boolean; label: Label | undefined; onSelect: (id: string | null) => void }) {
   const c = ev.claim;
-  const stated = c.stated ? formatSv(c.stated.value, c.stated.unit, 2) : c.numberText;
+  const stated = c.stated ? formatStatedSv(c.stated, 2) : c.numberText;
   const computed = ev.computation ? formatSv(ev.computation.result, ev.computation.resultUnit, 2) : null;
   const explanation = ev.basis === "webb" && ev.web ? ev.web.summarySv : (ev.comparison?.explanationSv ?? ev.reasonSv ?? (ev.stage === "error" ? ev.error : null));
   const stop = (e: React.MouseEvent) => e.stopPropagation();
@@ -87,7 +101,7 @@ export function CompactClaimCard({ ev, active, label, onSelect }: { ev: Evidence
         )}
         {label && <span className="tag tag--human">Granskad: {VERDICT_LABEL[label.verdict as Verdict] ?? label.verdict}</span>}
       </div>
-      <div className="sfc__quote">”{c.quote}”</div>
+      <Quote claim={c} />
       <div className="sfc__line">
         <span>
           Sa <b>{stated}</b>
@@ -175,7 +189,7 @@ export function ClaimCard({
       .catch(() => setRelated([]));
   }, [active, done, related, c.claimId]);
 
-  const stated = c.stated ? formatSv(c.stated.value, c.stated.unit, 2) : c.numberText;
+  const stated = c.stated ? formatStatedSv(c.stated, 2) : c.numberText;
   const computed = ev.computation ? formatSv(ev.computation.result, ev.computation.resultUnit, 2) : null;
   const chosenFrom = ev.query?.selection.find((s) => s.valueCodes.length === 2)?.valueCodes[0];
   // A web-based verdict explains itself; a computed one shows the comparison; otherwise the reason nothing was computed.
@@ -205,7 +219,7 @@ export function ClaimCard({
           </Link>
         </div>
       )}
-      <div className="sfc__quote">”{c.quote}”</div>
+      <Quote claim={c} />
       <dl className="sfc__nums">
         <dt>Talaren</dt>
         <dd>

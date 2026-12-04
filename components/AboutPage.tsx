@@ -55,6 +55,9 @@ export function AboutPage({ readOnly = false }: { readOnly?: boolean }) {
           Verktyget hittar sifferpåståenden i riksdagsanföranden och jämför dem med officiell statistik. Språkmodellen plockar ut påståendena och väljer tabell; all aritmetik görs av programkod. Varje bedömning visar källan och beräkningen och är ett förslag som kräver mänsklig granskning.
         </p>
         <p>
+          Projektet är gjort av <a href="https://ajweeks.com">AJ Weeks</a> för att visa ett sätt att använda AI för att värna vår epistemik, det vill säga vår förmåga att skaffa oss och bevara kunskap i en tid präglad av ett vanskligt informationslandskap.
+        </p>
+        <p>
           <span className="tag tag--basis-beräknad">Beräknad ur tabell</span> betyder att siffran hämtats ur en statistikdatabas. <span className="tag tag--basis-webb">Läst på webben</span> betyder att ingen tabell passade och att modellen läste en betrodd webbplats i stället.
         </p>
 

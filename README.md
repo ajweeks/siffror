@@ -1,7 +1,7 @@
 # Stämmer siffrorna?
 
-Fact-checks numerical claims in Swedish parlimentary (Riksdag) speeches against official statistics.
-An LLM extracts the claims made in each speech, de-duplicates them, searches SCB and other primary sources, and presents any mismatches.
+Fact-checks numerical claims in Swedish parliamentary (Riksdag) speeches against official statistics.
+A model finds the figures in each speech and picks the statistics table to check them against; code fetches the data, does the arithmetic and decides the verdict.
 
 Built on [litmus](https://github.com/ajweeks/litmus).
 
@@ -9,10 +9,12 @@ Built on [litmus](https://github.com/ajweeks/litmus).
 
 ## How it works
 
-1. **Extract.** A model extracts each numerical claim
-2. **Find the table.** A keyword search over SCB's table catalogue (and Folkhälsomyndigheten, Konjunkturinstitutet and Eurostat) gives a shortlist. The model picks a table to query, 
-3. **Compute.** The retrieved number is modified to match (summed, inverted, etc.).
-4. **Compare.** The match is computed as one of the following: `stämmer`, `stämmer ungefär`, `stämmer inte`, `vilseledande`, `annan källa` or `ej kontrollerbar`. When a figure is wrong, it tests whether the speaker used the wrong year, population or measure.
-5. **Second check.** Before an error is shown, an independent review looks at it again. If the review doesn't confirm it, the error is withdrawn. Claims that can't be found in a table can fall back to trusted web sources, and those verdicts are clearly marked as read on the web.
+1. **Extract.** A model lists each numerical claim, quoting the speech word for word. Code parses the number itself ("drygt 8 procent", "var femte", "1,2 miljoner").
+2. **Find the table.** A keyword search over the table catalogues of SCB, Folkhälsomyndigheten, Konjunkturinstitutet and Eurostat gives a shortlist. A model picks the table and the exact cells, and code validates every code it chooses.
+3. **Compute.** Code fetches the cells and computes the figure: a level, a change, a share, a ratio or a rank. The model never calculates.
+4. **Compare.** Code compares the two figures at the precision the speaker used and gives a verdict: `stämmer`, `stämmer ungefär` or `stämmer inte`. A claim is `annan källa` when the figure comes from somewhere other than official statistics, and `ej kontrollerbar` when it can't be checked. When a figure is wrong, it tests whether the speaker used the wrong period, population or measure.
+5. **Second check.** Before an error is shown, a stronger model tries to find a fair reading under which the speaker is right. If it can't confirm the error, the error is withdrawn.
 
-See [technical.md](technical.md) for details on how to run the site yourself.
+Claims that no table covers can fall back to trusted web sources (government agencies and Riksdagen). Those verdicts are marked "Läst på webben", and they need a verified quote from a trusted page before they can call a speaker wrong.
+
+See [technical.md](technical.md) to run it yourself.
