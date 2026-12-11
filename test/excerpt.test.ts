@@ -39,10 +39,11 @@ describe("what the published site shows whole", () => {
   it("shows speeches, press releases, posts and the government's copies whole; excerpts the rest", () => {
     const article = (url: string) => ({ url, source: { kind: "debattartikel" as const, outlet: "Aftonbladet" } });
     assert.equal(showsWhole({ url: "https://data.riksdagen.se/anforande/HE0928-1/html" }), true);
-    assert.equal(showsWhole({ url: "", source: { kind: "pressmeddelande", outlet: "S" } }), true);
+    assert.equal(showsWhole({ url: "", source: { kind: "pressmeddelande", outlet: "S" } }), false);
+    assert.equal(showsWhole({ url: "", source: { kind: "debatt", outlet: "SVT" } }), false);
     assert.equal(showsWhole({ url: "", source: { kind: "sociala_medier", outlet: "X" } }), true);
-    assert.equal(showsWhole(article("https://arkiv.regeringen.se/debattartiklar/2026/01/beslutet-vi-ger-varden-en-kompetensmiljard/")), true);
-    assert.equal(showsWhole(article("https://www.regeringen.se/debattartiklar/2025/12/x/")), true);
+    // The government's own copy is still an article: excerpted like any other.
+    assert.equal(showsWhole(article("https://www.regeringen.se/debattartiklar/2025/12/x/")), false);
     assert.equal(showsWhole(article("https://www.aftonbladet.se/debatt/a/x")), false);
     assert.equal(showsWhole(article("https://regeringen.se.example.com/x")), false);
     assert.equal(showsWhole(article("")), false);

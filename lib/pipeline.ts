@@ -6,11 +6,12 @@ import { describeError } from "litmus/lib/llm";
 import { compare } from "./compare";
 import { ComputeError, runQuery } from "./compute";
 import { extractClaims } from "./extract";
+import { extractStatements } from "./statements";
 import { addLlmUsage, NO_LLM_USAGE, type LlmUsage } from "./llm";
 import { planQuery } from "./plan";
 import { checkProposal } from "./proposals";
 import { replyContext } from "./riksdag";
-import { DEFAULT_SOURCE_SETTINGS, PARTY_SITES, type SourceSettings } from "./sources";
+import { DEFAULT_SOURCE_SETTINGS, figureDomains, PARTY_SITES, type SourceSettings } from "./sources";
 import type { Claim, Evidence, SiffrorEvent, Speech, Verdict } from "./types";
 import { applyReview, DEFAULT_REVIEWER, NEEDS_REVIEW, reviewEvidence } from "./review";
 import { PIPELINE_VERSION } from "./version";
@@ -69,13 +70,14 @@ const empty = (claim: Claim): Evidence => ({
  */
 async function tryWeb(ev: Evidence, speech: Speech, opts: PipelineOptions) {
   const sources = opts.sources ?? DEFAULT_SOURCE_SETTINGS;
-  if (!sources.webFallback || !sources.webDomains.length || !ev.claim.stated) return;
+  const domains = figureDomains(sources.webDomains);
+  if (!sources.webFallback || !domains.length || !ev.claim.stated) return;
   if (ev.verdict !== "ej_kontrollerbar" && ev.verdict !== "annan_källa") return;
   // Claims the extractor set aside (targets, the speaker's own calculations, anecdotes, polls, rule
   // amounts) stay unchecked: the extractor keeps figures other official sources publish eligible.
   if (!ev.claim.eligible) return;
   try {
-    const { web, cost } = await webCheck(opts.llm, opts.plannerModel, ev.claim, speech, sources.webDomains);
+    const { web, cost } = await webCheck(opts.llm, opts.plannerModel, ev.claim, speech, domains);
     ev.cost = addLlmUsage(ev.cost, cost);
     ev.web = web;
     if (web.verdict !== "ej_kontrollerbar") {
@@ -136,6 +138,27 @@ async function checkProposalClaim(ev: Evidence, speech: Speech, opts: PipelineOp
   }
 }
 
+/** A statement of fact without a number: read on trusted web pages, at the same bar as any web check. */
+async function checkStatement(ev: Evidence, speech: Speech, opts: PipelineOptions, stage: (s: Evidence["stage"]) => void) {
+  const sources = opts.sources ?? DEFAULT_SOURCE_SETTINGS;
+  ev.verdict = "ej_kontrollerbar";
+  ev.reasonSv = "Påståendet har inga siffror och kan bara läsas mot webbkällor, och webbkontrollen är avstängd.";
+  if (!sources.webFallback || !sources.webDomains.length) return;
+  stage("fetching");
+  try {
+    const { web, cost } = await webCheck(opts.llm, opts.plannerModel, ev.claim, speech, sources.webDomains, "påstående");
+    ev.cost = addLlmUsage(ev.cost, cost);
+    ev.web = web;
+    ev.reasonSv = web.summarySv;
+    if (web.verdict !== "ej_kontrollerbar") {
+      ev.verdict = web.verdict;
+      ev.basis = "webb";
+    }
+  } catch (err) {
+    ev.error = `Webbkontrollen misslyckades: ${describeError(err)}`;
+  }
+}
+
 /** Run the evidence chain for one extracted claim. Never throws: failures land in `error`. */
 export async function checkClaim(claim: Claim, speech: Speech, opts: PipelineOptions, onStage?: (e: Evidence) => void): Promise<Evidence> {
   const started = Date.now();
@@ -155,6 +178,20 @@ export async function checkClaim(claim: Claim, speech: Speech, opts: PipelineOpt
     applyReview(ev, review);
   };
   try {
+    // A rhetorical move has no truth value: the extractor names it and the second check decides.
+    if (claim.kind === "retorik") {
+      ev.verdict = claim.rhetoric ? "retorik" : "ej_kontrollerbar";
+      ev.reasonSv = claim.rhetoric?.explanationSv ?? null;
+      await reviewed();
+      stage("done");
+      return ev;
+    }
+    if (claim.kind === "påstående") {
+      await checkStatement(ev, speech, opts, stage);
+      await reviewed();
+      stage("done");
+      return ev;
+    }
     if (!claim.eligible) {
       Object.assign(ev, ineligibleVerdict(claim));
       stage("done");
@@ -243,9 +280,16 @@ export async function checkSpeech(speech: Speech, opts: PipelineOptions): Promis
   const extracted = await extractClaims(opts.llm, speech, { model: opts.extractorModel, context, onPassages: (n) => emit({ type: "extracting", passages: n }) });
   let usage = extracted.usage;
   for (const c of extracted.claims) emit({ type: "claim", evidence: empty(c) });
+  const claims = [...extracted.claims];
+  if ((opts.sources ?? DEFAULT_SOURCE_SETTINGS).statements) {
+    const found = await extractStatements(opts.llm, speech, { model: opts.extractorModel, numeric: extracted.claims, context });
+    usage = addLlmUsage(usage, found.usage);
+    for (const c of found.claims) emit({ type: "claim", evidence: empty(c) });
+    claims.push(...found.claims);
+  }
   const limit = semaphore(opts.concurrency ?? 3);
   const evidence = await Promise.all(
-    extracted.claims.map((c) =>
+    claims.map((c) =>
       limit(async () => {
         const ev = await checkClaim(c, speech, opts, (partial) => emit({ type: "claim", evidence: partial }));
         usage = addLlmUsage(usage, ev.cost);

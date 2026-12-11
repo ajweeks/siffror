@@ -8,9 +8,13 @@ export const TOPICS: Topic[] = ["befolkning", "arbetsmarknad", "priser", "annat"
 export type ClaimType = "level" | "absolute_change" | "percent_change" | "percentage_point_change" | "ratio" | "share" | "rank";
 export const CLAIM_TYPES: ClaimType[] = ["level", "absolute_change", "percent_change", "percentage_point_change", "ratio", "share", "rank"];
 
-/** "ifrågasatt": a trusted web source gives another figure, but the evidence falls short of "stämmer_inte" (webcheck.ts). */
-export type Verdict = "stämmer" | "stämmer_ungefär" | "stämmer_inte" | "vilseledande" | "ifrågasatt" | "ej_kontrollerbar" | "annan_källa";
-export const VERDICTS: Verdict[] = ["stämmer", "stämmer_ungefär", "stämmer_inte", "vilseledande", "ifrågasatt", "ej_kontrollerbar", "annan_källa"];
+/**
+ * "ifrågasatt": a trusted web source gives another figure, but the evidence falls short of "stämmer_inte" (webcheck.ts).
+ * "retorik": a rhetorical move or fallacy (a straw man, a false dilemma), confirmed by the second check. Not a
+ * statement about truth: the claim's `rhetoric` says which move and why.
+ */
+export type Verdict = "stämmer" | "stämmer_ungefär" | "stämmer_inte" | "vilseledande" | "ifrågasatt" | "retorik" | "ej_kontrollerbar" | "annan_källa";
+export const VERDICTS: Verdict[] = ["stämmer", "stämmer_ungefär", "stämmer_inte", "vilseledande", "ifrågasatt", "retorik", "ej_kontrollerbar", "annan_källa"];
 
 export type ErrorType =
   | "fel_värde"
@@ -54,10 +58,15 @@ export interface Speech {
   excerpt?: boolean;
 }
 
-/** Kinds of text besides Riksdag speeches. "privat" (notes, drafts) is never shown on the public site. */
-export type TextKind = "debattartikel" | "pressmeddelande" | "sociala_medier" | "tal" | "övrigt" | "privat";
-export const TEXT_KINDS: TextKind[] = ["debattartikel", "pressmeddelande", "sociala_medier", "tal", "övrigt", "privat"];
+/**
+ * Kinds of text besides Riksdag speeches. "privat" (notes, drafts) is never shown on the public site.
+ * "debatt" is one speaker's turn in a transcribed debate (TV, radio, a party-leader debate): the
+ * turns of one debate share `source.debateId` (lib/transcript.ts).
+ */
+export type TextKind = "debatt" | "debattartikel" | "pressmeddelande" | "sociala_medier" | "tal" | "övrigt" | "privat";
+export const TEXT_KINDS: TextKind[] = ["debatt", "debattartikel", "pressmeddelande", "sociala_medier", "tal", "övrigt", "privat"];
 export const TEXT_KIND_LABEL: Record<TextKind, string> = {
+  debatt: "Debatt",
   debattartikel: "Debattartikel",
   pressmeddelande: "Pressmeddelande",
   sociala_medier: "Inlägg i sociala medier",
@@ -70,14 +79,20 @@ export interface TextSource {
   kind: TextKind;
   /** The newspaper, party or account it appeared in ("Aftonbladet", "Socialdemokraterna"), or "". */
   outlet: string;
+  /** For a debate turn: the debate it belongs to (every turn of one debate shares it). */
+  debateId?: string;
+  /** For a debate turn: its place in the debate, from 1. */
+  turn?: number;
+  /** For a debate turn: where it starts in the recording, in seconds, when the transcript says. */
+  startSec?: number;
 }
 
 /**
- * Kinds the public site shows whole. A press release is published to be spread, and a post is short
- * and quoted whole by convention; a debate article or an interview belongs to its paper or writer,
- * so only the checked sentences are quoted.
+ * Kinds the public site shows whole: only posts, which are short and quoted whole by convention.
+ * Everything else (debate articles, press releases, debate transcripts, interviews) is shown as the
+ * sentences that hold a checked statement: the site is a record of claims, not a library of texts.
  */
-export const FULL_TEXT_KINDS: ReadonlySet<TextKind> = new Set<TextKind>(["pressmeddelande", "sociala_medier"]);
+export const FULL_TEXT_KINDS: ReadonlySet<TextKind> = new Set<TextKind>(["sociala_medier"]);
 
 /** Whether a text may be shown on the public site: Riksdag speeches always, other texts unless private or of unknown kind. */
 export const isPublicSpeech = (s: Pick<Speech, "id" | "source">) => !s.id.startsWith("txt_") || (!!s.source && s.source.kind !== "privat");
@@ -129,11 +144,80 @@ export interface Claim {
   kind?: ClaimKind;
   /** For proposals: whose proposal, as a party code (S, M, SD, …), "regeringen" or "okänd". */
   proposerSv?: string;
+  /** For kind "retorik": which move, and why. */
+  rhetoric?: Rhetoric;
   extractorModel: string;
 }
 
-export type ClaimKind = "statistik" | "förslag";
-export const CLAIM_KINDS: ClaimKind[] = ["statistik", "förslag"];
+/**
+ * statistik and förslag carry a number (lib/extract.ts). påstående is a checkable statement of fact
+ * without one ("regeringen har avskaffat karensavdraget"), read on trusted web pages. retorik is a
+ * rhetorical move or fallacy (lib/statements.ts); it has no truth value, only `rhetoric`.
+ */
+export type ClaimKind = "statistik" | "förslag" | "påstående" | "retorik";
+export const CLAIM_KINDS: ClaimKind[] = ["statistik", "förslag", "påstående", "retorik"];
+/** The kinds the numeric extractor may return; the others come from lib/statements.ts. */
+export const NUMERIC_CLAIM_KINDS: ClaimKind[] = ["statistik", "förslag"];
+
+export const CLAIM_KIND_LABEL: Record<ClaimKind, string> = { statistik: "Siffra", förslag: "Förslag", påstående: "Faktapåstående", retorik: "Retorik" };
+
+/** Rhetorical moves and fallacies the statement extractor names. */
+export type Technique =
+  | "halmgubbe"
+  | "falsk_dikotomi"
+  | "ad_hominem"
+  | "sluttande_plan"
+  | "körsbärsplockning"
+  | "whataboutism"
+  | "falsk_orsak"
+  | "generalisering"
+  | "cirkelresonemang"
+  | "auktoritetsargument"
+  | "känsloargument"
+  | "glidande_ord"
+  | "flytta_målstolparna"
+  | "missvisande_jämförelse";
+export const TECHNIQUES: Technique[] = [
+  "halmgubbe",
+  "falsk_dikotomi",
+  "ad_hominem",
+  "sluttande_plan",
+  "körsbärsplockning",
+  "whataboutism",
+  "falsk_orsak",
+  "generalisering",
+  "cirkelresonemang",
+  "auktoritetsargument",
+  "känsloargument",
+  "glidande_ord",
+  "flytta_målstolparna",
+  "missvisande_jämförelse",
+];
+export const TECHNIQUE_LABEL: Record<Technique, { label: string; definition: string }> = {
+  halmgubbe: { label: "Halmgubbe", definition: "Motståndarens ståndpunkt återges i en förvrängd eller överdriven form som är lättare att angripa." },
+  falsk_dikotomi: { label: "Falskt dilemma", definition: "Bara två alternativ presenteras när det finns fler." },
+  ad_hominem: { label: "Personangrepp", definition: "Personen angrips i stället för argumentet." },
+  sluttande_plan: { label: "Sluttande plan", definition: "Ett första steg sägs oundvikligen leda till en extrem följd, utan att kedjan visas." },
+  körsbärsplockning: { label: "Körsbärsplockning", definition: "Bara de uppgifter som stöder slutsatsen väljs ut, och sådana som talar emot förtigs." },
+  whataboutism: { label: "Motfråga i stället för svar", definition: "Kritik besvaras med en anklagelse mot någon annan i stället för i sak." },
+  falsk_orsak: { label: "Falskt orsakssamband", definition: "Att två saker hänger ihop i tid eller statistik tas som bevis för att den ena orsakar den andra." },
+  generalisering: { label: "Förhastad generalisering", definition: "En slutsats om en hel grupp dras ur enstaka fall." },
+  cirkelresonemang: { label: "Cirkelresonemang", definition: "Slutsatsen förutsätts i premisserna." },
+  auktoritetsargument: { label: "Felaktigt auktoritetsargument", definition: "Något sägs vara sant för att en auktoritet säger det, utanför dess område eller utan stöd." },
+  känsloargument: { label: "Känsloargument", definition: "Rädsla, ilska eller medlidande används i stället för skäl." },
+  glidande_ord: { label: "Glidande ord", definition: "Ett ord byter betydelse mitt i resonemanget." },
+  flytta_målstolparna: { label: "Flyttade målstolpar", definition: "Kraven ändras när det ursprungliga kravet har uppfyllts." },
+  missvisande_jämförelse: { label: "Missvisande jämförelse", definition: "Saker jämförs som inte är jämförbara (olika år, grupper eller mått), utan att det sägs." },
+};
+
+/** What the statement extractor said about a rhetorical move; the second check decides if it stands. */
+export interface Rhetoric {
+  technique: Technique;
+  /** Why the passage is that move, in one or two sentences, for a reader. */
+  explanationSv: string;
+  /** Whose position is misrepresented or attacked, when there is one ("S", "regeringen"), or "". */
+  targetSv: string;
+}
 
 export interface Selection {
   variableCode: string;
@@ -352,6 +436,7 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
   stämmer_inte: "Stämmer inte",
   vilseledande: "Vilseledande",
   ifrågasatt: "Ifrågasatt",
+  retorik: "Retoriskt grepp",
   ej_kontrollerbar: "Ej kontrollerbar",
   annan_källa: "Annan källa",
 };

@@ -6,12 +6,13 @@ import { numberInQuote } from "@/lib/claimSpan";
 import { formatStatedSv, formatSv } from "@/lib/numbers";
 import type { ErrorType, Evidence, TextSource, Verdict, WebCheck } from "@/lib/types";
 import { isHttpUrl, withTextFragment } from "litmus/lib/links";
-import { ERROR_LABEL, VERDICT_LABEL, VERDICTS } from "@/lib/types";
+import { CLAIM_KIND_LABEL, ERROR_LABEL, TECHNIQUE_LABEL, VERDICT_LABEL, VERDICTS } from "@/lib/types";
 import { BASIS_LABEL, TOPIC_LABEL, TYPE_LABEL, verdictClass, withoutParty } from "@/lib/ui";
 import { sourceLinks } from "@/lib/sourceLinks";
 import { FeedbackForm } from "./FeedbackForm";
 import { SourceTag } from "./SourceTag";
 import { VerdictPill } from "./VerdictPill";
+import { Meta } from "./Meta";
 
 export interface Label {
   claimId: string;
@@ -80,11 +81,52 @@ function Quote({ claim }: { claim: Evidence["claim"] }) {
   );
 }
 
+/** Readers' objections to a verdict, as the cards show them. */
+export interface Contest {
+  open: number;
+  fixed: number;
+  dismissed: number;
+}
+
+/** A tag saying how many readers object to the verdict, and what came of it. */
+export function ContestTag({ contest }: { contest?: Contest }) {
+  if (!contest) return null;
+  const total = contest.open + contest.fixed + contest.dismissed;
+  if (!total) return null;
+  const parts = [contest.open ? `${contest.open} öppna` : "", contest.fixed ? `${contest.fixed} har lett till ändring` : "", contest.dismissed ? `${contest.dismissed} avfärdade` : ""].filter(Boolean).join(", ");
+  return (
+    <span className="tag tag--contest" title={`Läsare har invänt mot bedömningen: ${parts}.`}>
+      {total === 1 ? "1 invändning" : `${total} invändningar`}
+    </span>
+  );
+}
+
+/** What was said, by kind: a figure, a statement of fact, or a rhetorical move. */
+function Said({ claim, stated }: { claim: Evidence["claim"]; stated: string }) {
+  if (claim.kind === "retorik" && claim.rhetoric) {
+    const t = TECHNIQUE_LABEL[claim.rhetoric.technique];
+    return (
+      <span title={t.definition}>
+        <b>{t.label}</b>
+        {claim.rhetoric.targetSv ? <span className="muted">, riktat mot {claim.rhetoric.targetSv}</span> : null}
+      </span>
+    );
+  }
+  if (claim.kind === "påstående") return <span>Påstår: {claim.quantitySv}</span>;
+  return (
+    <span>
+      Sa <b>{stated}</b>
+    </span>
+  );
+}
+
+const isNumeric = (c: Evidence["claim"]) => !c.kind || c.kind === "statistik" || c.kind === "förslag";
+
 /**
  * The speech view's card: the verdict, the claim, the two figures with a link to the source,
  * and one sentence. Everything else (query, trace, model, cost, labels) is in the claims database.
  */
-export function CompactClaimCard({ ev, active, label, onSelect }: { ev: Evidence; active: boolean; label: Label | undefined; onSelect: (id: string | null) => void }) {
+export function CompactClaimCard({ ev, active, label, contest, onSelect }: { ev: Evidence; active: boolean; label: Label | undefined; contest?: Contest; onSelect: (id: string | null) => void }) {
   const c = ev.claim;
   const stated = c.stated ? formatStatedSv(c.stated, 2) : c.numberText;
   const computed = ev.computation ? formatSv(ev.computation.result, ev.computation.resultUnit, 2) : null;
@@ -100,17 +142,16 @@ export function CompactClaimCard({ ev, active, label, onSelect }: { ev: Evidence
         {ev.basis === "webb" && <span className="tag tag--basis-webb">{BASIS_LABEL.webb}</span>}
         {ev.basis === "dokument" && <span className="tag tag--basis-dokument">{BASIS_LABEL.dokument}</span>}
         {ev.review?.outcome === "bekräftad" && (
-          <span className="tag tag--reviewed" title="En andra, starkare modell har prövat om talaren kan ha rätt och bekräftat felet.">
+          <span className="tag tag--reviewed" title={c.kind === "retorik" ? "En andra, starkare modell har prövat om avsnittet kan läsas som ett hederligt argument och bekräftat markeringen." : "En andra, starkare modell har prövat om talaren kan ha rätt och bekräftat felet."}>
             Dubbelkontrollerad
           </span>
         )}
         {label && <span className="tag tag--human">Granskad: {VERDICT_LABEL[label.verdict as Verdict] ?? label.verdict}</span>}
+        <ContestTag contest={contest} />
       </div>
       <Quote claim={c} />
       <div className="sfc__line">
-        <span>
-          Sa <b>{stated}</b>
-        </span>
+        <Said claim={c} stated={stated} />
         {computed && (
           <span>
             {ev.computation!.sourceShort} <b>{computed}</b>{" "}
@@ -139,7 +180,7 @@ export function CompactClaimCard({ ev, active, label, onSelect }: { ev: Evidence
       {(ev.stage === "done" || ev.stage === "error") && (
         <div className="sfc__actions">
           <Link href={`/claims?claim=${c.claimId}`} onClick={stop}>
-            Hela underlaget →
+            Hela underlaget
           </Link>
           {!reporting && (
             <button
@@ -150,7 +191,7 @@ export function CompactClaimCard({ ev, active, label, onSelect }: { ev: Evidence
                 setReporting(true);
               }}
             >
-              Rapportera fel
+              Invänd mot bedömningen
             </button>
           )}
         </div>
@@ -217,23 +258,38 @@ export function ClaimCard({
         {done && ev.verdict && ev.verdict !== "ej_kontrollerbar" && ev.verdict !== "annan_källa" && (
           <span className={`tag tag--basis-${ev.basis}`} title={ev.basis === "beräknad" ? "Siffran är hämtad ur en tabell och beräknad av programkod" : ev.basis === "dokument" ? "Siffran är kopierad ur förslagsställarens motion eller proposition och jämförd av programkod" : "Modellen läste betrodda webbsidor; ingen beräkning"}>
             {BASIS_LABEL[ev.basis]}
-            {ev.computation ? ` · ${ev.computation.sourceShort}` : ""}
+            {ev.computation ? `, ${ev.computation.sourceShort}` : ""}
           </span>
         )}
-        <span className="tag">{TOPIC_LABEL[c.topic] ?? c.topic}</span>
-        <span className="tag">{TYPE_LABEL[c.claimType] ?? c.claimType}</span>
+        {isNumeric(c) ? (
+          <>
+            <span className="tag">{TOPIC_LABEL[c.topic] ?? c.topic}</span>
+            <span className="tag">{TYPE_LABEL[c.claimType] ?? c.claimType}</span>
+          </>
+        ) : (
+          <span className="tag">{CLAIM_KIND_LABEL[c.kind!]}</span>
+        )}
         {label && <span className="tag tag--human">Granskad: {VERDICT_LABEL[label.verdict as Verdict] ?? label.verdict}</span>}
       </div>
       {showSpeaker && (
         <div className="sfc__who">
           {withoutParty(showSpeaker.speaker)} <span className={`party party--${showSpeaker.party}`}>{showSpeaker.party}</span> <SourceTag source={showSpeaker.source} /> <span className="muted">{showSpeaker.date}</span>
-          <Link className="sfc__back" href={`/?id=${encodeURIComponent(showSpeaker.speechId)}&claim=${c.claimId}`} onClick={(e) => e.stopPropagation()}>
-            ← Läs påståendet i {showSpeaker.source ? "texten" : "anförandet"}
+          <Link className="sfc__back" href={`/texter?id=${encodeURIComponent(showSpeaker.speechId)}&claim=${c.claimId}`} onClick={(e) => e.stopPropagation()}>
+            Läs påståendet i {showSpeaker.source ? "texten" : "anförandet"}
           </Link>
         </div>
       )}
       <Quote claim={c} />
-      <dl className="sfc__nums">
+      {!isNumeric(c) && (
+        <dl className="sfc__nums">
+          <dt>{c.kind === "retorik" ? "Grepp" : "Påstående"}</dt>
+          <dd>
+            <Said claim={c} stated={stated} />
+            {c.kind === "retorik" && c.rhetoric && <div className="muted">{TECHNIQUE_LABEL[c.rhetoric.technique].definition}</div>}
+          </dd>
+        </dl>
+      )}
+      <dl className="sfc__nums" hidden={!isNumeric(c)}>
         <dt>Talaren</dt>
         <dd>
           <b>{stated}</b>
@@ -317,7 +373,7 @@ export function ClaimCard({
                   {ev.query.reasoningSv}
                 </p>
               )}
-              {ev.query.metadataNotesSv.length > 0 && <p className="small muted">{ev.query.metadataNotesSv.join(" · ")}</p>}
+              {ev.query.metadataNotesSv.length > 0 && <p className="small muted">{ev.query.metadataNotesSv.join("; ")}</p>}
             </>
           )}
           {ev.query && !ev.computation && ev.query.reasoningSv && <p className="small">{ev.query.reasoningSv}</p>}
@@ -346,8 +402,8 @@ export function ClaimCard({
                   <p className="small">
                     &quot;{ev.proposal.found.figureText}&quot;
                     {ev.proposal.found.scale !== 1 ? ` × ${formatSv(ev.proposal.found.scale, "antal")} (tabellens rubrik)` : ""} = {formatSv(ev.proposal.found.value, ev.proposal.found.unit, 2)}
-                    {ev.proposal.found.actorSv ? ` · förslagsställare: ${ev.proposal.found.actorSv}` : ""}
-                    {ev.proposal.found.scopeSv ? ` · ${ev.proposal.found.scopeSv}` : ""}
+                    {ev.proposal.found.actorSv ? `. Förslagsställare: ${ev.proposal.found.actorSv}` : ""}
+                    {ev.proposal.found.scopeSv ? `. ${ev.proposal.found.scopeSv}` : ""}
                   </p>
                   <p className="small muted">Citatet är kontrollerat ordagrant mot dokumentet och siffran jämförd av programkod. Språkmodellen pekar bara ut avsnittet.</p>
                 </>
@@ -383,7 +439,7 @@ export function ClaimCard({
                       {s.page ? ` (s. ${s.page})` : ""}
                     </a>{" "}
                     <span className="muted">{hostname(s.url)}</span>
-                    {!s.retrieved && <span className="warn"> · inte från sökningen</span>}
+                    {!s.retrieved && <span className="warn"> (inte från sökningen)</span>}
                     {s.quote && <blockquote>{s.quote}</blockquote>}
                     {s.quote && s.quoteVerified === false && <span className="small warn">Citatet är sökmotorns utdrag ur sidan; modellens eget citat kunde inte hittas där.</span>}
                     {!s.quote && s.retrieved && <span className="small warn">Inget citat kunde bekräftas på sidan.</span>}
@@ -398,7 +454,7 @@ export function ClaimCard({
               <h4>Andra granskning ({ev.review.model})</h4>
               <p className="small">
                 <b>{REVIEW_LABEL[ev.review.outcome]}</b>
-                {ev.review.outcome !== "bekräftad" && ev.verdict !== ev.review.originalVerdict && <> · den automatiska bedömningen var {VERDICT_LABEL[ev.review.originalVerdict].toLowerCase()}</>}. {ev.review.reasonSv}
+                {ev.review.outcome !== "bekräftad" && ev.verdict !== ev.review.originalVerdict && <>. Den automatiska bedömningen var {VERDICT_LABEL[ev.review.originalVerdict].toLowerCase()}</>}. {ev.review.reasonSv}
               </p>
               {ev.review.fairReadingSv && <p className="small">Rimligaste läsning: {ev.review.fairReadingSv}</p>}
               {ev.review.objectionsSv.length > 0 && (
@@ -460,26 +516,25 @@ export function ClaimCard({
               {related.map((r) => (
                 <li key={r.evidence.claim.claimId}>
                   <VerdictPill ev={r.evidence} small />{" "}
-                  <Link href={`/?id=${encodeURIComponent(r.evidence.claim.speechId)}&claim=${r.evidence.claim.claimId}`}>
+                  <Link href={`/texter?id=${encodeURIComponent(r.evidence.claim.speechId)}&claim=${r.evidence.claim.claimId}`}>
                     {withoutParty(r.speaker)}
                   </Link>{" "}
                   <span className={`party party--${r.party}`}>{r.party}</span> <span className="muted">{r.date}</span>: ”{r.evidence.claim.numberText}” — {r.evidence.claim.quantitySv}
                   {r.evidence.computation ? ` (${r.evidence.computation.sourceShort}: ${formatSv(r.evidence.computation.result, r.evidence.computation.resultUnit, 2)})` : ""}
-                  <span className="muted"> · {r.match === "cell" ? "samma tabellcell" : "samma storhet"}</span>
+                  <span className="muted"> ({r.match === "cell" ? "samma tabellcell" : "samma storhet"})</span>
                 </li>
               ))}
             </ul>
           )}
           {c.notesSv && <p className="small muted">Extraktorn: {c.notesSv}</p>}
           <p className="small muted">
-            {c.extractorModel}
-            {ev.query ? ` · ${ev.query.plannerModel}` : ""} · {Math.round(ev.ms / 100) / 10} s · ${ev.cost.costUsd.toFixed(3)} · {c.claimId}
+            <Meta items={[c.extractorModel, ev.query?.plannerModel, `${Math.round(ev.ms / 100) / 10} s`, `$${ev.cost.costUsd.toFixed(3)}`, c.claimId]} />
           </p>
 
           {/* One form per card: locally the reviewer's own label; on the published site, a reader's report. */}
           {!onLabel && (
             <details className="sfc__report">
-              <summary>Rapportera fel</summary>
+              <summary>Invänd mot bedömningen</summary>
               <FeedbackForm claimId={c.claimId} speechId={c.speechId} />
             </details>
           )}

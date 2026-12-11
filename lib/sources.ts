@@ -29,6 +29,8 @@ export interface WebSource {
   name: string;
   descriptionSv: string;
   enabled: boolean;
+  /** A newsroom: cited for statements of fact (what happened, who decided what), never for a figure, which must come from its producer. */
+  news?: boolean;
 }
 
 export const STRUCTURED_SOURCES: StructuredSource[] = [
@@ -168,6 +170,8 @@ export const WEB_SOURCES: WebSource[] = [
   { domain: "who.int", name: "Världshälsoorganisationen", descriptionSv: "Internationell hälsostatistik.", enabled: true },
   { domain: "un.org", name: "FN", descriptionSv: "Internationell statistik, UNHCR, befolkning.", enabled: true },
   { domain: "worldbank.org", name: "Världsbanken", descriptionSv: "Internationella ekonomiska indikatorer.", enabled: true },
+  { domain: "svt.se", name: "SVT Nyheter", descriptionSv: "Nyheter om beslut och händelser. Bara för påståenden utan siffror.", enabled: true, news: true },
+  { domain: "sverigesradio.se", name: "Sveriges Radio", descriptionSv: "Nyheter om beslut och händelser. Bara för påståenden utan siffror.", enabled: true, news: true },
 ];
 
 /** The settings a request can carry: which sources to use and whether the web fallback runs. */
@@ -177,6 +181,8 @@ export interface SourceSettings {
   webFallback: boolean;
   /** Check proposal claims against Riksdagen's documents (and the proposer's own website, with the web fallback). */
   documents: boolean;
+  /** Also find statements of fact without a number, and rhetorical moves (lib/statements.ts). */
+  statements: boolean;
 }
 
 export const DEFAULT_SOURCE_SETTINGS: SourceSettings = {
@@ -184,6 +190,7 @@ export const DEFAULT_SOURCE_SETTINGS: SourceSettings = {
   webDomains: WEB_SOURCES.filter((w) => w.enabled).map((w) => w.domain),
   webFallback: true,
   documents: true,
+  statements: true,
 };
 
 /** Clamp whatever the browser sent to known ids. */
@@ -198,7 +205,12 @@ export function parseSourceSettings(raw: unknown): SourceSettings {
     webDomains: list(r.webDomains, domains, DEFAULT_SOURCE_SETTINGS.webDomains),
     webFallback: typeof r.webFallback === "boolean" ? r.webFallback : true,
     documents: typeof r.documents === "boolean" ? r.documents : true,
+    statements: typeof r.statements === "boolean" ? r.statements : true,
   };
 }
+
+const NEWS_DOMAINS = new Set(WEB_SOURCES.filter((w) => w.news).map((w) => w.domain));
+/** The trusted domains a figure may be checked against: everything but the newsrooms. */
+export const figureDomains = (domains: string[]) => domains.filter((d) => !NEWS_DOMAINS.has(d));
 
 export const sourceById = (id: string) => STRUCTURED_SOURCES.find((s) => s.id === id) ?? (id === RIKSDAGEN_DOCUMENTS.id ? RIKSDAGEN_DOCUMENTS : undefined);

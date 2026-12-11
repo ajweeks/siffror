@@ -3,7 +3,7 @@ import { AboutPage } from "@/components/AboutPage";
 import { isReadOnly } from "@/lib/mode";
 import "../siffror.css";
 
-export const metadata: Metadata = { title: "Om och källor · Stämmer siffrorna?" };
+export const metadata: Metadata = { title: "Om och källor" };
 
 // Read-only mode is decided per request, not baked in at build time.
 export const dynamic = "force-dynamic";

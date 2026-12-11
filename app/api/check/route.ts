@@ -1,11 +1,12 @@
 import { BadRequest, jsonError, readJson } from "litmus/lib/api";
 import { llmFromRequest } from "litmus/lib/llm";
-import { isSpeechId, parseModels, parseText } from "@/lib/api";
+import { isSpeechId, isTextId, parseModels, parseText } from "@/lib/api";
 import * as sdb from "@/lib/db";
 import { isReadOnly, READ_ONLY_MESSAGE } from "@/lib/mode";
 import { missingKeyMessage, missingKeyProviders } from "@/lib/keys";
 import { checkSpeech } from "@/lib/pipeline";
 import { getSpeech } from "@/lib/riksdag";
+import { debateContext } from "@/lib/transcript";
 import { parseSourceSettings } from "@/lib/sources";
 import type { SiffrorEvent, Speech } from "@/lib/types";
 
@@ -15,7 +16,7 @@ export const maxDuration = 300;
 
 /**
  * POST /api/siffror/check: run the pipeline on a Riksdag speech (`{ speechId }`) or a pasted text
- * (`{ text, speaker?, party?, date?, heading? }`), optionally with `extractorModel` and
+ * (`{ text, speaker?, party?, date?, heading? }`) or a saved text (`{ textId }`), optionally with `extractorModel` and
  * `plannerModel`. Streams NDJSON SiffrorEvents and stores the run.
  */
 export async function POST(req: Request) {
@@ -33,6 +34,11 @@ export async function POST(req: Request) {
     if (isSpeechId(body.speechId)) {
       const found = getSpeech(body.speechId);
       if (!found) return jsonError("Anförandet finns inte.", 404);
+      speech = found;
+    } else if (isTextId(body.textId)) {
+      // A saved text checked again, or a debate turn imported earlier (POST /api/debates).
+      const found = sdb.getText(body.textId);
+      if (!found) return jsonError("Texten finns inte.", 404);
       speech = found;
     } else {
       speech = parseText(body, sdb.newId("txt"));
@@ -59,8 +65,11 @@ export async function POST(req: Request) {
       };
       send({ type: "run", runId: run.id });
       try {
+        // A debate turn answers the turns before it ("de vill…"), as a replik answers a speech.
+        const context = speech.source?.debateId ? debateContext(speech, sdb.debateTurns(speech.source.debateId)) : undefined;
         const result = await checkSpeech(speech, {
           llm,
+          context,
           ...models,
           sources,
           emit: (e) => {

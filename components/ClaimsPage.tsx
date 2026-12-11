@@ -92,7 +92,7 @@ export function ClaimsPage({ readOnly = false }: { readOnly?: boolean }) {
 
   const saveLabel = async (claimId: string, verdict: string, errorType: string, rationale: string) => {
     const row = rows?.find((r) => r.evidence.claim.claimId === claimId);
-    const evidenceUrl = `${location.origin}/?id=${encodeURIComponent(row?.evidence.claim.speechId ?? "")}&claim=${claimId}`;
+    const evidenceUrl = `${location.origin}/texter?id=${encodeURIComponent(row?.evidence.claim.speechId ?? "")}&claim=${claimId}`;
     const res = await fetch("/api/labels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ claimId, verdict, errorType: errorType || null, rationale, evidenceUrl }) });
     if (!res.ok) return setError("Kunde inte spara bedömningen.");
     setLabels((prev) => new Map(prev).set(claimId, { claimId, labeller: "granskare", verdict, errorType: errorType || null, rationale }));

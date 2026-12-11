@@ -16,5 +16,5 @@ export async function GET(req: Request) {
   const visible = all.filter((r) => !hidden.has(r.evidence.claim.speechId));
   const rows = presentRows(visible, isReadOnly());
   const labels = sdb.labelsFor(rows.map((r) => r.evidence.claim.claimId));
-  return Response.json({ claims: rows, labels, spend: sdb.spendSummary({ excludeTexts: isReadOnly() }) });
+  return Response.json({ claims: rows, labels, contests: sdb.contestCounts(rows.map((r) => r.evidence.claim.claimId)), spend: sdb.spendSummary({ excludeTexts: isReadOnly() }) });
 }

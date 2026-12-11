@@ -61,6 +61,20 @@ CREATE TABLE IF NOT EXISTS feedback (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS feedback_created ON feedback(created_at);
+CREATE INDEX IF NOT EXISTS feedback_claim ON feedback(claim_id);
+CREATE TABLE IF NOT EXISTS requests (
+  id TEXT PRIMARY KEY,
+  url TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  speaker TEXT NOT NULL,
+  note TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'ny',
+  reason TEXT NOT NULL DEFAULT '',
+  text_ids TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS requests_created ON requests(created_at);
 CREATE TABLE IF NOT EXISTS spend_archive (
   id TEXT PRIMARY KEY,
   note TEXT NOT NULL,
@@ -443,4 +457,109 @@ export function listFeedback(limit = 500): Feedback[] {
 
 export function setFeedbackStatus(id: string, status: FeedbackStatus): boolean {
   return getDb().prepare("UPDATE feedback SET status = ? WHERE id = ?").run(status, id).changes > 0;
+}
+
+/**
+ * Readers' objections to each claim's verdict ("Bedömningen är fel", "feltolkad"), shown on the card
+ * so a contested verdict is visible: open ones, and ones the maintainer has acted on or dismissed.
+ * The messages themselves stay private (they may hold contact details).
+ */
+export function contestCounts(claimIds: string[]): Record<string, { open: number; fixed: number; dismissed: number }> {
+  if (!claimIds.length) return {};
+  const out: Record<string, { open: number; fixed: number; dismissed: number }> = {};
+  for (let i = 0; i < claimIds.length; i += 500) {
+    const ids = claimIds.slice(i, i + 500);
+    const rows = getDb()
+      .prepare(`SELECT claim_id, status, COUNT(*) AS n FROM feedback WHERE kind IN ('fel_bedömning', 'fel_tolkning') AND claim_id IN (${ids.map(() => "?").join(",")}) GROUP BY claim_id, status`)
+      .all(...ids) as { claim_id: string; status: FeedbackStatus; n: number }[];
+    for (const r of rows) {
+      const c = (out[r.claim_id] ??= { open: 0, fixed: 0, dismissed: 0 });
+      if (r.status === "ny") c.open += r.n;
+      else if (r.status === "åtgärdad") c.fixed += r.n;
+      else c.dismissed += r.n;
+    }
+  }
+  return out;
+}
+
+// ---------- requests to check a text ----------
+
+import type { RequestStatus } from "./requestLabels";
+
+export interface CheckRequest {
+  id: string;
+  url: string;
+  /** What the reader says it is (a TextKind other than "privat"). */
+  kind: string;
+  /** Who said it, as the reader put it. */
+  speaker: string;
+  note: string;
+  status: RequestStatus;
+  /** Why it was declined, or a note when checked; shown publicly. */
+  reason: string;
+  /** The texts the request became (one, or a debate's turns). */
+  textIds: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+const toRequest = (r: Record<string, unknown>): CheckRequest => ({
+  id: r.id as string,
+  url: r.url as string,
+  kind: r.kind as string,
+  speaker: r.speaker as string,
+  note: r.note as string,
+  status: r.status as RequestStatus,
+  reason: r.reason as string,
+  textIds: JSON.parse(r.text_ids as string) as string[],
+  createdAt: r.created_at as number,
+  updatedAt: r.updated_at as number,
+});
+
+export function saveRequest(r: Pick<CheckRequest, "url" | "kind" | "speaker" | "note">): CheckRequest {
+  const now = Date.now();
+  const row: CheckRequest = { ...r, id: newId("req"), status: "ny", reason: "", textIds: [], createdAt: now, updatedAt: now };
+  getDb()
+    .prepare("INSERT INTO requests (id, url, kind, speaker, note, status, reason, text_ids, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(row.id, row.url, row.kind, row.speaker, row.note, row.status, row.reason, "[]", now, now);
+  return row;
+}
+
+export function listRequests(limit = 500): CheckRequest[] {
+  return (getDb().prepare("SELECT * FROM requests ORDER BY created_at DESC LIMIT ?").all(limit) as Record<string, unknown>[]).map(toRequest);
+}
+
+export function getRequest(id: string): CheckRequest | null {
+  const r = getDb().prepare("SELECT * FROM requests WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  return r ? toRequest(r) : null;
+}
+
+/** An open request for the same address, so a second reader's request doesn't queue it twice. */
+export function openRequestFor(url: string): CheckRequest | null {
+  const r = getDb().prepare("SELECT * FROM requests WHERE url = ? AND status IN ('ny', 'godkänd') ORDER BY created_at DESC LIMIT 1").get(url) as Record<string, unknown> | undefined;
+  return r ? toRequest(r) : null;
+}
+
+export function requestsSince(ms: number): number {
+  return (getDb().prepare("SELECT COUNT(*) AS n FROM requests WHERE created_at >= ?").get(ms) as { n: number }).n;
+}
+
+export function updateRequest(id: string, patch: Partial<Pick<CheckRequest, "status" | "reason" | "textIds">>): boolean {
+  const cur = getRequest(id);
+  if (!cur) return false;
+  const next = { ...cur, ...patch };
+  return (
+    getDb()
+      .prepare("UPDATE requests SET status = ?, reason = ?, text_ids = ?, updated_at = ? WHERE id = ?")
+      .run(next.status, next.reason, JSON.stringify(next.textIds), Date.now(), id).changes > 0
+  );
+}
+
+// ---------- debates ----------
+
+/** The turns of a transcribed debate, in order. */
+export function debateTurns(debateId: string): Speech[] {
+  return listTexts()
+    .filter((t) => t.source?.debateId === debateId)
+    .sort((a, b) => (a.source?.turn ?? 0) - (b.source?.turn ?? 0));
 }

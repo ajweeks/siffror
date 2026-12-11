@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { authHeaders, loadKeys, saveKeys } from "litmus/lib/client";
 import type { Provider } from "litmus/lib/providers";
 import { PROVIDERS } from "litmus/lib/providers";
@@ -9,9 +10,10 @@ import { markSpans } from "@/lib/claimSpan";
 import type { Evidence, SiffrorEvent, Speech, TextKind } from "@/lib/types";
 import { TEXT_KIND_LABEL, TEXT_KINDS, VERDICT_LABEL } from "@/lib/types";
 import { dateSv, highlightParts, isProblem, loadModelSettings, loadSourceSettings, loadView, missingKeys, PARTIES, readNdjson, saveView, VERDICT_ORDER, verdictClass, verdictLabel, withoutParty, type ClaimView } from "@/lib/ui";
-import { CompactClaimCard, type Label } from "./ClaimCard";
+import { CompactClaimCard, type Contest, type Label } from "./ClaimCard";
 import { Nav } from "./Nav";
 import { SourceTag } from "./SourceTag";
+import { Meta } from "./Meta";
 import { VerdictCounts } from "./VerdictPill";
 
 type Checked = { runId: string; createdAt: number; counts: Record<string, number> } | null;
@@ -102,6 +104,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
   // The latest stored run of the open speech, as loaded from the server.
   const [stored, setStored] = useState<Stored>(EMPTY_STORED);
   const [labels, setLabels] = useState<Map<string, Label>>(new Map());
+  const [contests, setContests] = useState<Record<string, Contest>>({});
   const [jobs, setJobs] = useState<Map<string, Job>>(new Map());
   // Speech ids with a run in flight, read synchronously so a double click can't start two.
   const runningIds = useRef(new Set<string>());
@@ -133,6 +136,12 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
     const params = new URLSearchParams(location.search);
     const id = params.get("id");
     if (id) openSpeech(id, params.get("claim"));
+    // From the requests page: a reader's link to check.
+    const url = params.get("url");
+    if (url && !id) {
+      setDraft((d) => ({ ...d, url, kind: (TEXT_KINDS as string[]).includes(params.get("kind") ?? "") ? (params.get("kind") as TextKind) : d.kind, speaker: params.get("speaker") ?? d.speaker }));
+      setMode("text");
+    }
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("focus", refresh);
@@ -158,7 +167,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
     setError(null);
     setActive(null);
     const res = await fetch(`/api/speeches/${encodeURIComponent(id)}`).catch(() => null);
-    const body = (await res?.json().catch(() => null)) as { speech?: Speech; latest?: { run: { id: string; createdAt: number }; evidence: Evidence[] } | null; labels?: Label[]; error?: string } | null;
+    const body = (await res?.json().catch(() => null)) as { speech?: Speech; latest?: { run: { id: string; createdAt: number }; evidence: Evidence[] } | null; labels?: Label[]; contests?: Record<string, Contest>; error?: string } | null;
     if (!body?.speech) {
       setError(body?.error ?? "Kunde inte läsa anförandet.");
       return;
@@ -172,7 +181,8 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
       loadedAt: Date.now(),
     });
     setLabels(new Map((body.labels ?? []).map((l) => [l.claimId, l])));
-    history.replaceState(null, "", `/?id=${encodeURIComponent(id)}${claim ? `&claim=${claim}` : ""}`);
+    setContests(body.contests ?? {});
+    history.replaceState(null, "", `/texter?id=${encodeURIComponent(id)}${claim ? `&claim=${claim}` : ""}`);
     if (claim) {
       // A link to a claim that isn't an error has to show every claim (for this visit only).
       const ev = body.latest?.evidence.find((e) => e.claim.claimId === claim);
@@ -210,7 +220,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
       setStored({ ...EMPTY_STORED, loadedAt: Date.now() });
       setLabels(new Map());
       setActive(null);
-      history.replaceState(null, "", "/");
+      history.replaceState(null, "", "/texter");
     }
     let accepted = false;
     try {
@@ -236,7 +246,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
           if (speechIdRef.current === old && old !== speechId) {
             speechIdRef.current = speechId;
             setSpeech(e.speech);
-            history.replaceState(null, "", `/?id=${encodeURIComponent(speechId)}`);
+            history.replaceState(null, "", `/texter?id=${encodeURIComponent(speechId)}`);
           }
         } else if (e.type === "extracting") updateJob(jobId, (j) => ({ ...j, passages: e.passages }));
         else if (e.type === "claim") updateJob(jobId, (j) => ({ ...j, evidence: new Map(j.evidence).set(e.evidence.claim.claimId, e.evidence) }));
@@ -251,6 +261,23 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
       loadList();
     }
     return accepted;
+  };
+
+  const [fetching, setFetching] = useState(false);
+  /** Fill the form from the page at the link (local only: the server fetches it). */
+  const fetchFromUrl = async () => {
+    setFetching(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/article", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: draft.url }) });
+      const a = (await res.json()) as { error?: string; title?: string; author?: string; outlet?: string; date?: string; text?: string; url?: string };
+      if (!res.ok || !a.text) throw new Error(a.error ?? "Kunde inte läsa sidan.");
+      setDraft((d) => ({ ...d, text: a.text!, heading: a.title || d.heading, outlet: a.outlet || d.outlet, date: a.date || d.date, speaker: d.speaker || a.author || "", url: a.url || d.url }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setFetching(false);
+    }
   };
 
   const startText = async () => {
@@ -384,7 +411,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
                                 : "Startar…"
                             : j.error && !evs.length
                               ? "Misslyckades"
-                              : `${wrong ? `${wrong} felaktiga` : "Inga fel"} av ${evs.length}${j.error ? " · avbröts" : ""}`}
+                              : `${wrong ? `${wrong} felaktiga` : "Inga fel"} av ${evs.length}${j.error ? ", avbröts" : ""}`}
                         </span>
                       </button>
                     </li>
@@ -455,7 +482,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
                         </span>
                       )}
                       <span className="sf__meta">
-                        <Hl text={s.date} /> · {Math.round(s.chars / 100) / 10} k tecken
+                        <Meta items={[<Hl key="d" text={s.date} />, `${Math.round(s.chars / 100) / 10} k tecken`]} />
                       </span>
                       {runningBySpeech.has(s.id) ? (
                         <span className="sf__checked live small">Kontrolleras…</span>
@@ -486,6 +513,9 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
               </div>
               <div className="sf__row">
                 <input type="url" placeholder="Länk till originalet" value={draft.url} onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
+                <button className="btn btn--small" disabled={!/^https?:\/\//.test(draft.url) || fetching} onClick={fetchFromUrl} title="Hämta rubrik, skribent, datum och brödtext från sidan">
+                  {fetching ? "Hämtar…" : "Hämta"}
+                </button>
               </div>
               <div className="sf__row">
                 <input placeholder="Talare" value={draft.speaker} onChange={(e) => setDraft({ ...draft, speaker: e.target.value })} />
@@ -496,9 +526,11 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
                 <input placeholder="Rubrik" value={draft.heading} onChange={(e) => setDraft({ ...draft, heading: e.target.value })} />
               </div>
               <button className="btn btn--primary" disabled={!draft.text.trim() || !draft.kind || missing.length > 0} title={missing.length ? missingKeyMessage(missing) : !draft.kind ? "Ange typ av text." : undefined} onClick={startText}>
-                Kontrollera siffrorna
+                Granska texten
               </button>
-              <p className="small muted">Datumet styr vilka perioder talaren kan ha känt till. Utan datum används dagens. Texten och granskningen visas på den publika sidan, märkta med typen, om den inte är privat.</p>
+              <p className="small muted">
+                Datumet styr vilka perioder talaren kan ha känt till. Utan datum används dagens. Granskningen visas på den publika sidan, märkt med typen, om texten inte är privat; av texten visas bara de granskade meningarna (inlägg visas hela). En hel debatt med flera talare läggs in under <Link href="/debatt/ny">Ny debatt</Link>.
+              </p>
             </>
           )}
         </aside>
@@ -524,15 +556,18 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
                     {withoutParty(speech.speaker)} {speech.party && speech.party !== "-" && <span className={`party party--${speech.party}`}>{speech.party}</span>}
                   </h1>
                   <div className="sf__sub">
-                    <SourceTag source={speech.source} riksdag={!speech.id.startsWith("txt_") && !speech.id.startsWith(PENDING) && !!speech.id} /> {speech.date} · {speech.heading}
-                    {speech.url && (
-                      <>
-                        {" · "}
-                        <a href={speech.url} target="_blank" rel="noreferrer noopener">
-                          {speech.source ? "Originalet" : "Riksdagen"} ↗
-                        </a>
-                      </>
-                    )}
+                    <Meta
+                      items={[
+                        <SourceTag key="s" source={speech.source} riksdag={!speech.id.startsWith("txt_") && !speech.id.startsWith(PENDING) && !!speech.id} />,
+                        speech.date,
+                        speech.heading,
+                        speech.url && (
+                          <a key="u" href={speech.url} target="_blank" rel="noreferrer noopener">
+                            {speech.source ? "Originalet" : "Riksdagen"} ↗
+                          </a>
+                        ),
+                      ]}
+                    />
                   </div>
                 </div>
                 <span className="spacer" />
@@ -585,7 +620,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
               <SpeechText text={speech.text} evidence={shown} active={active} onSelect={select} errorsOnly={view === "fel"} />
               <div className="sf__cards">
                 {shown.map((ev) => (
-                  <CompactClaimCard key={ev.claim.claimId} ev={ev} active={active === ev.claim.claimId} label={labels.get(ev.claim.claimId)} onSelect={select} />
+                  <CompactClaimCard key={ev.claim.claimId} ev={ev} active={active === ev.claim.claimId} label={labels.get(ev.claim.claimId)} contest={contests[ev.claim.claimId]} onSelect={select} />
                 ))}
                 {view === "fel" && !shown.length && ordered.length > 0 && (
                   <div className="sf__none">
@@ -692,10 +727,10 @@ function parseDraftSpeech(body: Record<string, unknown>): Speech {
   };
 }
 
-/** "Name (S) · Heading", short enough for the sidebar. */
+/** "Name (S): Heading", short enough for the sidebar. */
 function titleOf(sp: Pick<Speech, "speaker" | "party" | "heading">) {
   const who = withoutParty(sp.speaker);
   const party = sp.party && sp.party !== "-" ? ` (${sp.party})` : "";
   const heading = sp.heading.length > 50 ? `${sp.heading.slice(0, 48)}…` : sp.heading;
-  return `${who}${party} · ${heading}`;
+  return `${who}${party}: ${heading}`;
 }

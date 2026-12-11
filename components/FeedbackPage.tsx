@@ -107,7 +107,7 @@ export function FeedbackPage({ readOnly }: { readOnly: boolean }) {
                 <span className="muted small">{dateSv(f.createdAt)}</span>
                 {f.claimId && (
                   <Link className="small" href={`/claims?claim=${f.claimId}`}>
-                    Påståendet →
+                    Påståendet
                   </Link>
                 )}
                 {!f.claimId && f.pageUrl && <span className="muted small">{f.pageUrl}</span>}

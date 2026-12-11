@@ -46,7 +46,6 @@ export const isFeedbackStatus = (v: unknown): v is FeedbackStatus => typeof v ==
 
 // Per-client limit. Keys are salted hashes of the client address, held in memory only.
 const SALT = crypto.randomBytes(16).toString("hex");
-const recent = new Map<string, number[]>();
 
 function clientKey(req: Request): string {
   // Behind the Cloudflare tunnel CF-Connecting-IP is the visitor; the first X-Forwarded-For entry
@@ -59,20 +58,26 @@ function clientKey(req: Request): string {
   return crypto.createHash("sha256").update(SALT + ip).digest("hex").slice(0, 32);
 }
 
-/** True when this client may send another report now (and records it). */
-export function allowClient(req: Request, now = Date.now()): boolean {
-  const key = clientKey(req);
-  const times = (recent.get(key) ?? []).filter((t) => t > now - PER_CLIENT.windowMs);
-  if (times.length >= PER_CLIENT.count) {
+/** A per-client limit of `count` writes per `windowMs`; returns true when this client may write now (and records it). */
+export function clientLimiter(limit: { count: number; windowMs: number }) {
+  const recent = new Map<string, number[]>();
+  return (req: Request, now = Date.now()): boolean => {
+    const key = clientKey(req);
+    const times = (recent.get(key) ?? []).filter((t) => t > now - limit.windowMs);
+    if (times.length >= limit.count) {
+      recent.set(key, times);
+      return false;
+    }
+    times.push(now);
     recent.set(key, times);
-    return false;
-  }
-  times.push(now);
-  recent.set(key, times);
-  // Keep the map from growing without bound.
-  if (recent.size > 10_000) for (const [k, v] of recent) if (!v.some((t) => t > now - PER_CLIENT.windowMs)) recent.delete(k);
-  return true;
+    // Keep the map from growing without bound.
+    if (recent.size > 10_000) for (const [k, v] of recent) if (!v.some((t) => t > now - limit.windowMs)) recent.delete(k);
+    return true;
+  };
 }
+
+/** True when this client may send another report now (and records it). */
+export const allowClient = clientLimiter(PER_CLIENT);
 
 /** Locally anyone may read reports; on the published site only with the admin token. */
 export function isAdmin(req: Request): boolean {

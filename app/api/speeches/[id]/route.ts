@@ -10,6 +10,8 @@ import { excerpt, showsWhole } from "@/lib/excerpt";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const contestsOf = (latest: { evidence: { claim: { claimId: string } }[] } | null) => sdb.contestCounts((latest?.evidence ?? []).map((e) => e.claim.claimId));
+
 /** GET /api/siffror/speeches/:id → the speech, its newest run with evidence, and any human labels. */
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -20,7 +22,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   let latest = stored ? { ...stored, evidence: presentRows(stored.evidence.map((evidence) => ({ evidence })), isReadOnly()).map((r) => r.evidence) } : null;
   const labels = latest ? sdb.labelsFor(latest.evidence.map((e) => e.claim.claimId)) : [];
   // A debate article belongs to its paper and writer: the published site quotes only the checked
-  // sentences, with a link to the original. Riksdag speeches, press releases, posts and the government's own copies are shown whole (showsWhole).
+  // sentences, with a link to the original. Riksdag speeches and posts are shown whole (showsWhole).
   if (isReadOnly() && !showsWhole(speech)) {
     const ex = excerpt(speech.text, (latest?.evidence ?? []).map((e) => [e.claim.charStart, e.claim.charEnd]));
     latest = latest && {
@@ -30,7 +32,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
         return { ...e, claim: { ...e.claim, charStart, charEnd } };
       }),
     };
-    return Response.json({ speech: { ...speech, text: ex.text, excerpt: true }, latest, labels, runs: sdb.listRuns(speech.id) });
+    return Response.json({ speech: { ...speech, text: ex.text, excerpt: true }, latest, labels, contests: contestsOf(latest), runs: sdb.listRuns(speech.id) });
   }
-  return Response.json({ speech, latest, labels, runs: sdb.listRuns(speech.id) });
+  return Response.json({ speech, latest, labels, contests: contestsOf(latest), runs: sdb.listRuns(speech.id) });
 }

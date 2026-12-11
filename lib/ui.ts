@@ -47,7 +47,7 @@ export const TYPE_LABEL: Record<string, string> = {
 };
 
 /** Order for summaries: problems first. */
-export const VERDICT_ORDER: Verdict[] = ["stämmer_inte", "vilseledande", "ifrågasatt", "stämmer_ungefär", "stämmer", "ej_kontrollerbar", "annan_källa"];
+export const VERDICT_ORDER: Verdict[] = ["stämmer_inte", "vilseledande", "ifrågasatt", "retorik", "stämmer_ungefär", "stämmer", "ej_kontrollerbar", "annan_källa"];
 
 const read = (k: string) => {
   try {
@@ -153,7 +153,7 @@ export function missingKeys(): Provider[] {
 }
 
 /** Verdicts that count as an error in the speech: what the default view highlights. */
-export const PROBLEM_VERDICTS: ReadonlySet<string> = new Set<Verdict>(["stämmer_inte", "vilseledande", "ifrågasatt"]);
+export const PROBLEM_VERDICTS: ReadonlySet<string> = new Set<Verdict>(["stämmer_inte", "vilseledande", "ifrågasatt", "retorik"]);
 
 /** A reviewer's label overrides the automated verdict, in both directions. */
 export const isProblem = (ev: Pick<Evidence, "stage" | "verdict" | "stale">, labelVerdict?: string | null) =>
@@ -163,3 +163,20 @@ export type ClaimView = "fel" | "alla";
 const VIEW_KEY = "siffror.view";
 export const loadView = (): ClaimView => (read(VIEW_KEY) === "alla" ? "alla" : "fel");
 export const saveView = (v: ClaimView) => write(VIEW_KEY, v);
+
+/**
+ * Check a saved text (a debate turn, a text checked before) with this browser's keys and settings,
+ * calling `onEvent` for each streamed event. Resolves when the run ends; throws on a refused request.
+ */
+export async function checkSavedText(textId: string, onEvent: (e: import("./types").SiffrorEvent) => void) {
+  const res = await fetch("/api/check", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ textId, ...loadModelSettings(), sources: loadSourceSettings() }),
+  });
+  if (!res.ok || !res.body) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error ?? res.statusText);
+  }
+  await readNdjson(res, onEvent);
+}

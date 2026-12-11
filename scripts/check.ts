@@ -35,6 +35,9 @@ export function printEvidence(ev: Evidence) {
   console.log(`\n■ ${v.toUpperCase()}${ev.comparison?.errorType && (ev.verdict === "stämmer_inte" || ev.verdict === "vilseledande") ? ` (${ERROR_LABEL[ev.comparison.errorType]})` : ""}${ev.review && ev.review.outcome !== "bekräftad" && ev.verdict !== ev.review.originalVerdict ? ` (${ev.verdict === "ifrågasatt" ? "nedgraderat" : "fel tillbakadraget"} vid granskningen, var ${ev.review.originalVerdict})` : ""}${ev.basis === "webb" ? " [läst på webben]" : ev.basis === "dokument" ? ` [riksdagsdokument, ${ev.proposal?.found?.designation.split(",")[0]}]` : ev.basis === "beräknad" ? ` [beräknad, ${ev.computation?.sourceShort}]` : ""}`);
   console.log(`  "${c.quote}"`);
   console.log(`  Tal: ${c.numberText}${c.stated ? ` → ${formatSv(c.stated.value, c.stated.unit, 2)} [${c.stated.modifier}]` : " (kunde inte tolkas)"} | ${c.quantitySv} | ${c.populationSv} | ${c.periodSv}${c.comparisonPeriodSv ? ` (från ${c.comparisonPeriodSv})` : ""} | ${c.claimType} | ${c.topic}`);
+  if (c.kind === "retorik" && c.rhetoric) console.log(`  Retorik: ${c.rhetoric.technique}${c.rhetoric.targetSv ? ` mot ${c.rhetoric.targetSv}` : ""}: ${c.rhetoric.explanationSv}`);
+  if (c.kind === "påstående") console.log(`  Påstående: ${c.quantitySv}`);
+  if (ev.review) console.log(`  Granskning: ${ev.review.outcome}: ${ev.review.reasonSv}`);
   if (!c.eligible) console.log(`  Ej kontrollerbar enligt extraktorn: ${c.notesSv}`);
   if (ev.query) console.log(`  Tabell: ${ev.query.tableId} ${ev.computation?.tableLabel ?? ""}\n  Fråga: ${ev.query.operation} ${JSON.stringify(ev.query.selection)}${ev.query.denominator ? ` / ${JSON.stringify(ev.query.denominator)}` : ""}`);
   if (ev.query?.reasoningSv) console.log(`  Planerare: ${ev.query.reasoningSv}`);
@@ -130,7 +133,9 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// Run only when called directly: scripts/debate.ts imports printEvidence from here.
+if (/check\.ts$/.test(process.argv[1] ?? ""))
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

@@ -23,7 +23,14 @@
 //    governments coded after the 2026 election (Tidö as caretaker to 2026-12-03, then M, C, KD, L),
 //    which changes whose proposals are searched in propositions
 
-export const PIPELINE_VERSION = 7;
+// 8  a second extraction pass finds statements of fact without a number ("påstående", read on
+//    trusted web pages) and rhetorical moves ("retorik", shown only when the second check confirms
+//    them); the extractor is told what kind of text it reads (debate article, debate turn, post)
+
+// 9  SVT and Sveriges Radio join the trusted web sources, for statements of fact only (a figure must
+//    still come from whoever produced it)
+
+export const PIPELINE_VERSION = 9;
 
 /** The default minimum. Raise it, or set SIFFROR_MIN_VERSION, to retire older verdicts. */
 export const MIN_VALID_VERSION = 1;

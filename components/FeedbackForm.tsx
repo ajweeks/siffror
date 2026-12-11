@@ -76,7 +76,7 @@ export function FeedbackForm({ claimId, speechId, onDone, general = false }: { c
         value={message}
         onChange={(e) => setMessage(e.target.value)}
       />
-      <input type="email" placeholder="E-post (frivilligt, om du vill ha svar)" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={200} autoComplete="email" />
+      <input type="email" placeholder="E-post (frivilligt, om du vill ha svar)" name="contact" value={contact} onChange={(e) => setContact(e.target.value)} maxLength={200} autoComplete="off" data-1p-ignore data-lpignore="true" data-bwignore />
       {/* Honeypot: hidden from people, filled in by bots. */}
       <input className="sf__hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={(e) => setWebsite(e.target.value)} name="website" />
       {error && <p className="small sf__key-error">{error}</p>}

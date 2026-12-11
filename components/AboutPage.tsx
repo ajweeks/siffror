@@ -12,6 +12,7 @@ import { keyPlaceholder, keyProblemSv } from "@/lib/keys";
 import { FeedbackForm } from "./FeedbackForm";
 import type { SpendSummary } from "@/lib/db";
 import { Nav } from "./Nav";
+import { SITE_NAME } from "@/lib/site";
 
 
 export function AboutPage({ readOnly = false }: { readOnly?: boolean }) {
@@ -50,7 +51,7 @@ export function AboutPage({ readOnly = false }: { readOnly?: boolean }) {
     <div className="sf sf--claims">
       <Nav readOnly={readOnly} />
       <main className="sf__page sf__prose sf__about">
-        <h1>Om Stämmer siffrorna?</h1>
+        <h1>Om {SITE_NAME}</h1>
         <p>
           Verktyget hittar sifferpåståenden i riksdagsanföranden och jämför dem med officiell statistik. Påståenden om vad ett parti eller regeringen föreslår jämförs med förslagsställarens egna motioner och propositioner. Verktyget granskar också debattartiklar, pressmeddelanden och inlägg; de märks med typ och var de publicerades, till skillnad från anföranden i riksdagen. Språkmodellen plockar ut påståendena och väljer tabell; all aritmetik görs av programkod. Varje bedömning visar källan och beräkningen och är ett förslag som kräver mänsklig granskning.
         </p>
@@ -131,6 +132,17 @@ export function AboutPage({ readOnly = false }: { readOnly?: boolean }) {
             </label>
           </p>
         )}
+        <h3>Faktapåståenden utan siffror och retoriska grepp</h3>
+        <p className="small">
+          En andra genomläsning hittar faktapåståenden utan siffror ("partiet röstade emot förslaget"), som kontrolleras mot de betrodda webbplatserna nedan med samma krav som andra webbkontroller, och tydliga retoriska grepp och argumentationsfel (halmgubbe, falskt dilemma, personangrepp med flera). Ett retoriskt grepp är ingen bedömning av om något är sant. Det visas bara när den andra granskningen, som letar efter en välvillig läsning, har bekräftat det.
+        </p>
+        {!readOnly && (
+          <p className="small">
+            <label>
+              <input type="checkbox" checked={s?.statements ?? true} onChange={(e) => s && update({ ...s, statements: e.target.checked })} /> Leta efter faktapåståenden utan siffror och retoriska grepp
+            </label>
+          </p>
+        )}
         <h3>Betrodda webbplatser</h3>
         <p className="small">När ingen tabell passar söker modellen på webben men får bara läsa och citera dessa webbplatser. En sådan bedömning märks "Läst på webben".</p>
         {!readOnly && (
@@ -159,7 +171,7 @@ export function AboutPage({ readOnly = false }: { readOnly?: boolean }) {
             <h2>Inställningar</h2>
             {spend && spend.runs > 0 && (
               <p className="small">
-                <b>Kostnad hittills:</b> {spend.costUsd.toLocaleString("sv-SE", { maximumFractionDigits: 2, minimumFractionDigits: 2 })} USD för {spend.runs} körningar och {spend.claims} påståenden, enligt leverantörernas listpriser. <a href="/claims">Per påstående i databasen →</a>
+                <b>Kostnad hittills:</b> {spend.costUsd.toLocaleString("sv-SE", { maximumFractionDigits: 2, minimumFractionDigits: 2 })} USD för {spend.runs} körningar och {spend.claims} påståenden, enligt leverantörernas listpriser. <a href="/claims">Per påstående i databasen</a>
               </p>
             )}
             <div className="sf__models small">
@@ -193,7 +205,7 @@ export function AboutPage({ readOnly = false }: { readOnly?: boolean }) {
           <li>Fördelningar per parti speglar vilka anföranden som kontrollerats, inte partiernas pålitlighet.</li>
         </ul>
         <h2 id="synpunkter">Synpunkter och felrapporter</h2>
-        <p className="small">Har verktyget fel om ett påstående, eller fungerar något inte? Varje rapport läses av en människa. Gäller det ett visst påstående, använd "Rapportera fel" på påståendet.</p>
+        <p className="small">Har verktyget fel om ett påstående, eller fungerar något inte? Varje rapport läses av en människa. Gäller det ett visst påstående, använd "Invänd mot bedömningen" på påståendet.</p>
         <FeedbackForm general />
 
         <p className="small muted">Data: Sveriges riksdag, SCB (CC0), Folkhälsomyndigheten, Konjunkturinstitutet, Eurostat (CC BY 4.0).</p>
@@ -230,7 +242,7 @@ function ApiKeysSection({ models }: { models: ModelSettings }) {
     <>
       <h3 id="nycklar">API-nycklar</h3>
       <p className="small">
-        Nycklarna sparas bara i den här webbläsaren och skickas med varje kontroll; servern sparar dem inte. siffror körs på en egen adress, så nycklar som sparats i litmus syns inte här.
+        Nycklarna sparas bara i den här webbläsaren och skickas med varje kontroll; servern sparar dem inte. {SITE_NAME} körs på en egen adress, så nycklar som sparats i litmus syns inte här.
       </p>
       <ul className="sf__keys">
         {providers.map((p) => (
@@ -247,7 +259,11 @@ function ApiKeysSection({ models }: { models: ModelSettings }) {
             >
               <input
                 type="password"
-                autoComplete="off"
+                // Not a login: keep password managers from filling this, or the e-mail field below as a "username".
+                autoComplete="new-password"
+                data-1p-ignore
+                data-lpignore="true"
+                data-bwignore
                 aria-label={`Ny ${PROVIDERS[p].label}-nyckel`}
                 placeholder={keys[p] ? "Byt nyckel…" : keyPlaceholder(p)}
                 value={drafts[p] ?? ""}

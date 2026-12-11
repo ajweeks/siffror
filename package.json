@@ -16,7 +16,8 @@
     "pilot": "tsx scripts/pilot.ts",
     "baseline": "tsx scripts/baseline.ts",
     "eval": "tsx scripts/eval.ts",
-    "recheck": "tsx scripts/recheck.ts"
+    "recheck": "tsx scripts/recheck.ts",
+    "debate": "tsx scripts/debate.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",

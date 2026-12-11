@@ -9,7 +9,7 @@ import { addLlmUsage, NO_LLM_USAGE, structured, type LlmUsage } from "./llm";
 import { parseSwedishNumber } from "./numbers";
 import { EXTRACT_SYSTEM, extractUser } from "./prompts";
 import type { Claim, ClaimKind, ClaimType, Speech, Topic, Unit } from "./types";
-import { CLAIM_KINDS, CLAIM_TYPES, TOPICS } from "./types";
+import { CLAIM_TYPES, NUMERIC_CLAIM_KINDS, TOPICS } from "./types";
 
 export const ExtractionSchema = z.object({
   claims: z.array(
@@ -25,7 +25,7 @@ export const ExtractionSchema = z.object({
       eligible: z.boolean(),
       notes_sv: z.string(),
       search_terms_sv: z.array(z.string()),
-      kind: z.enum(CLAIM_KINDS as [ClaimKind, ...ClaimKind[]]),
+      kind: z.enum(NUMERIC_CLAIM_KINDS as [ClaimKind, ...ClaimKind[]]),
       proposer_sv: z.string(),
     }),
   ),

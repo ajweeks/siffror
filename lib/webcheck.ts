@@ -21,7 +21,11 @@ const VERDICT_MAP: Record<string, Verdict> = {
 export function webPrompts(domains: string[], kind: ClaimKind = "statistik"): Partial<PromptSet> {
   const list = domains.join(", ");
   const intro =
-    kind === "förslag"
+    kind === "påstående"
+      ? `Du kontrollerar ett faktapåstående utan siffror ur ett svenskt politiskt uttalande (ett anförande, en debatt, en debattartikel eller ett inlägg).
+
+Sök bara på dessa betrodda webbplatser: ${list}. Föredra primärkällor: riksdagens beslut, voteringar och dokument, lagtext, regeringens propositioner och myndigheternas egna sidor. Använd inte ditt minne för domen: hittar sökningen inget användbart är domen "unverifiable". Bedöm påståendet som det var vid uttalandets datum; något som ändrats senare gör det inte fel. Att något inte hittas betyder inte att det är fel: då är domen "unverifiable". Ett påstående om vad ett parti tycker eller vill är bara kontrollerbart mot vad partiet faktiskt har röstat för, föreslagit eller skrivit.`
+      : kind === "förslag"
       ? `Du kontrollerar ett påstående ur ett svenskt politiskt uttalande om vad ett parti eller regeringen föreslår eller har beslutat, mot förslagsställarens egna dokument på webben.
 
 Sök bara på dessa webbplatser: ${list}. Föredra förslagsställarens egna dokument: partiets budgetmotion, valmanifest eller pressmeddelande, regeringens proposition. Ett partis egen webbplats gäller bara för det partiets förslag. Använd inte ditt minne för domen: hittar sökningen inget användbart är domen "unverifiable". Bara förslag som var publicerade vid uttalandets datum räknas; en senare ändring gör inte påståendet fel. Att ett förslag inte hittas betyder inte att det inte finns: då är domen "unverifiable".`
@@ -45,7 +49,11 @@ Välj en dom:
 Var effektiv: en till tre sökningar räcker oftast. När du har bevis, skriv en eller två meningar om vad källan säger, med källhänvisning. ${
       mode === "tool" ? "Anropa sedan verktyget submit_verdict exakt en gång:" : "Skriv sedan ut domen med varje fält på egen rad, märkt med fältets namn:"
     }
-- "summary": en mening på svenska (högst 25 ord) som anger källans siffra, perioden och källan. Markera alltid källans siffra för det påståendet gäller med **dubbla asterisker**, med enhet ("**220 miljarder kronor**", "**8,7 procent**"), även när domen är "supported".
+${
+      kind === "påstående"
+        ? '- "summary": en mening på svenska (högst 25 ord) som anger vad källan säger och vilken källan är.'
+        : '- "summary": en mening på svenska (högst 25 ord) som anger källans siffra, perioden och källan. Markera alltid källans siffra för det påståendet gäller med **dubbla asterisker**, med enhet ("**220 miljarder kronor**", "**8,7 procent**"), även när domen är "supported".'
+    }
 - "correction": om domen inte är "supported", påståendet i rättad form som en mening, annars tom sträng.
 - "importance": "major" om en läsare skulle vilseledas i sak, "moderate" för ett tydligt fel i en detalj, "minor" annars.
 - "volatility": "stable", "slow" eller "fast".
@@ -135,6 +143,7 @@ export function isTextItself(source: { url: string; title: string }, speech: Spe
 export function claimSentence(claim: Claim): string {
   const stated = claim.stated ? formatSv(claim.stated.value, claim.stated.unit, 2) : claim.numberText;
   const period = claim.periodSv && claim.periodSv !== "okänd" ? ` (${claim.periodSv}${claim.comparisonPeriodSv ? `, jämfört med ${claim.comparisonPeriodSv}` : ""})` : "";
+  if (claim.kind === "påstående") return claim.quantitySv;
   if (claim.kind === "förslag") return `${claim.proposerSv && claim.proposerSv !== "okänd" ? claim.proposerSv : "Förslagsställaren"} föreslår ${claim.quantitySv}${period}: ${claim.numberText} (${stated}).`;
   return `${claim.quantitySv} för ${claim.populationSv}${period}: ${claim.numberText} (${stated}).`;
 }
@@ -177,7 +186,7 @@ export function settleWebVerdict(
     const disagrees = sources.some((s) => s.stance === "contradicts") || figure?.codeVerdict === "stämmer_inte";
     if (verdict === "stämmer_inte" && disagrees && v.confidence >= WEB_DISPUTE_CONFIDENCE) {
       verdict = "ifrågasatt";
-      summarySv = `En betrodd källa anger en annan siffra, men underlaget räcker inte för att säga att talaren har fel. ${summarySv}`;
+      summarySv = `En betrodd källa ${claim.stated ? "anger en annan siffra" : "säger något annat"}, men underlaget räcker inte för att säga att talaren har fel. ${summarySv}`;
     } else {
       verdict = "ej_kontrollerbar";
       summarySv = `${accusation} Modellens läsning: ${v.summary}`;
@@ -193,7 +202,7 @@ export async function webCheck(llm: Llm, model: string, claim: Claim, speech: Sp
     prompts: webPrompts(domains, kind),
     claim: claimSentence(claim),
     quote: claim.quote,
-    context: `Anförande av ${speech.speaker} (${speech.party}) den ${speech.date} i debatten "${speech.heading}". Påståendet: "${claim.quote}".`,
+    context: `${speech.source ? "Text" : "Anförande"} av ${speech.speaker} (${speech.party}) den ${speech.date}, "${speech.heading}". Påståendet: "${claim.quote}".`,
     strictness: "facts",
     maxSearches: 4,
     allowedDomains: domains,

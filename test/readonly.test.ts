@@ -52,8 +52,13 @@ describe("read-only mode", () => {
     assert.equal(body.speech.text, "");
     const release = sdb.newId("txt");
     sdb.saveText({ id: release, dokId: "", rm: "", dokNummer: "", date: "2026-01-01", heading: "Rubrik", activity: "", number: "", speaker: "S", party: "S", text: "Hela pressmeddelandet.", intressentId: "", relDokId: "", replik: false, url: "", source: { kind: "pressmeddelande", outlet: "S" } });
-    const whole = (await (await get(release)).json()) as { speech: { text: string; excerpt?: boolean } };
-    assert.equal(whole.speech.text, "Hela pressmeddelandet.");
+    // Press releases are excerpted too now; only posts are shown whole.
+    const cut = (await (await get(release)).json()) as { speech: { text: string; excerpt?: boolean } };
+    assert.equal(cut.speech.excerpt, true);
+    const post = sdb.newId("txt");
+    sdb.saveText({ id: post, dokId: "", rm: "", dokNummer: "", date: "2026-01-01", heading: "Rubrik", activity: "", number: "", speaker: "S", party: "S", text: "Hela inlägget.", intressentId: "", relDokId: "", replik: false, url: "", source: { kind: "sociala_medier", outlet: "X" } });
+    const whole = (await (await get(post)).json()) as { speech: { text: string; excerpt?: boolean } };
+    assert.equal(whole.speech.text, "Hela inlägget.");
     assert.equal(whole.speech.excerpt, undefined);
     assert.equal((await get(oldTextId)).status, 404);
     const res = await get(textId);
