@@ -14,3 +14,4 @@ data/runs/
 data/pilot/*.log
 data/siffror.db*
 data/siffror-backup-*.db
+data/transcripts/

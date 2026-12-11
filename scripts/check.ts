@@ -102,7 +102,7 @@ async function main() {
   }
   const llm = llmFromEnv();
   const json = process.argv.includes("--json");
-  console.error(`${speech.id}: ${speech.speaker} (${speech.party}), ${speech.date}, "${speech.heading}", ${speech.text.length} tecken`);
+  console.error(`${speech.id}: ${/\([^)]*\)\s*$/.test(speech.speaker) ? speech.speaker : `${speech.speaker} (${speech.party})`}, ${speech.date}, "${speech.heading}", ${speech.text.length} tecken`);
   const models = { extractorModel: flag("--extractor") ?? DEFAULT_EXTRACTOR, plannerModel: flag("--planner") ?? DEFAULT_PLANNER };
   if (file) sdb.saveText(speech);
   // --reviewer none skips the second check on claims judged wrong (for measuring the raw pipeline).

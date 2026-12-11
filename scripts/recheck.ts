@@ -29,7 +29,7 @@ async function main() {
     const n = latest.evidence.filter((e) => isStale(e, min)).length;
     if (n) stale.push({ speechId, claims: latest.evidence.length, staleClaims: n, costUsd: latest.run.usage.costUsd });
   }
-  console.log(`Regler: version ${PIPELINE_VERSION}; minimum ${min}. ${stale.length} anföranden har inaktuella bedömningar.`);
+  console.log(`Regler: version ${PIPELINE_VERSION}; lägsta giltiga huvudversion ${min}. ${stale.length} anföranden har inaktuella bedömningar.`);
   for (const s of stale) console.log(`  ${s.speechId.padEnd(14)} ${s.staleClaims}/${s.claims} inaktuella  (förra körningen ${usd(s.costUsd)})`);
   if (!run) {
     const total = stale.reduce((a, s) => a + s.costUsd, 0);

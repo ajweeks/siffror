@@ -281,7 +281,9 @@ export function searchTables(query: string, opts: SearchOptions = {}): Candidate
   const N = docs.length;
   const qTokens = [...new Set(tokenize(query, true))];
   const byId = new Map(loadCatalogue().tables.map((t) => [t.id, t]));
-  const sourceWeight = (t: TableSummary) => (t.source === "scb" ? 1 : 0.9);
+  const local = isLocal(query);
+  // Kolada repeats many national figures; it leads only when the claim is about a municipality or region.
+  const sourceWeight = (t: TableSummary) => (t.source === "scb" ? 1 : t.source === "kolada" ? (local ? 1.2 : 0.5) : 0.9);
   const scored: CandidateTable[] = [];
   for (const d of docs) {
     let score = 0;
@@ -301,6 +303,19 @@ export function searchTables(query: string, opts: SearchOptions = {}): Candidate
   }
   scored.sort((a, b) => b.score - a.score);
   return scored.slice(0, opts.limit ?? 15);
+}
+
+let places: RegExp | null | undefined;
+/** Whether a claim is about a municipality, region or county (by word, or by a place name Kolada lists). */
+export function isLocal(query: string): boolean {
+  if (/\b(kommun\w*|region\w*|län|landsting\w*)\b/i.test(query)) return true;
+  if (places === undefined) {
+    const file = path.join(CATALOGUE_DIR, "kolada-places.json");
+    const names = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as string[]) : [];
+    const bare = names.map((n) => n.replace(/^Region /, "")).filter((n) => n.length > 2);
+    places = bare.length ? new RegExp(`(^|[^\\p{L}])(${bare.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})s?($|[^\\p{L}])`, "u") : null;
+  }
+  return !!places && places.test(query);
 }
 
 /** Period-based adjustments: coverage of the claim's year, matching granularity, and stale or projected tables. */

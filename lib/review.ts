@@ -196,7 +196,7 @@ export function applyReview(ev: Evidence, review: Review) {
     if (ev.verdict === "ifrågasatt") return;
     if (ev.verdict === "stämmer_inte") {
       ev.verdict = "ifrågasatt";
-      ev.reasonSv = `En betrodd källa anger en annan siffra, men granskningen kunde inte bekräfta att talaren har fel: ${review.reasonSv} ${ev.web?.summarySv ?? ""}`.trim();
+      ev.reasonSv = `En betrodd källa ${ev.claim.stated ? "anger en annan siffra" : "säger något annat"}, men granskningen kunde inte bekräfta att talaren har fel: ${review.reasonSv} ${ev.web?.summarySv ?? ""}`.trim();
       return;
     }
   }

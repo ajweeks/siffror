@@ -80,7 +80,7 @@ export const ERROR_VERDICTS: ReadonlySet<string> = new Set(["stämmer_inte", "vi
  * shown. Below it only the statements themselves are listed: a share of three is noise, and on a
  * page about named politicians noise reads as a judgement.
  */
-export const MIN_CHECKED_FOR_RATES = 10;
+export const MIN_CHECKED_FOR_RATES = 5;
 
 export interface Tally {
   /** Statements found (all kinds). */

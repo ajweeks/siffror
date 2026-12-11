@@ -297,7 +297,7 @@ function ApiKeysSection({ models }: { models: ModelSettings }) {
 const VERDICT_HELP: Record<string, string> = {
   stämmer_inte: "Motsäger statistiken.",
   vilseledande: "Siffran stämmer men ger en felaktig bild. Sätts bara av en granskare.",
-  ifrågasatt: "En betrodd webbplats anger en annan siffra, men underlaget räcker inte för att säga att siffran är fel: talaren kan syfta på något annat. Prövas av den andra kontrollen som ett fel.",
+  ifrågasatt: "En betrodd webbplats anger en annan siffra eller säger något annat, men underlaget räcker inte för att säga att talaren har fel: talaren kan syfta på något annat. Prövas av den andra kontrollen som ett fel.",
   stämmer_ungefär: "Inom 10 procent (högst 2 procentenheter).",
   stämmer: "Inom 5 procent (högst 1 procentenhet), eller inom avrundningen av talarens siffra.",
   ej_kontrollerbar: "För vagt, eller ingen källa täcker uppgiften.",

@@ -1,28 +1,146 @@
 {
-  "about": "Första urvalet att granska, två texter per parti där det fanns en länk, plus SVT:s slutdebatt. Sammanställt 2026-12-11 ur webbsökningar; skribent och datum är hämtade ur sökresultat och ska bekräftas när texten hämtas. 'saknas' listar texter som bara hittades i nyhetsrapportering (DN, SvD, Aftonbladet och Expressen gick inte att söka i) och som behöver letas upp för hand.",
+  "about": "Första urvalet att granska, två texter per parti där det fanns en länk. Sammanställt 2026-12-11 ur webbsökningar; skribent och datum är hämtade ur sökresultat och ska bekräftas när texten hämtas. 'saknas' listar texter som bara hittades i nyhetsrapportering (DN, SvD, Aftonbladet och Expressen gick inte att söka i) och som behöver letas upp för hand.",
   "items": [
-    { "party": "S", "kind": "pressmeddelande", "speaker": "Socialdemokraterna, Centerpartiet och Miljöpartiet", "date": "2026-11-26", "title": "S, C och MP:s startpaket till V för samarbete framåt", "url": "https://www.socialdemokraterna.se/nyheter/nyheter/2026-11-26-s-c-och-mps-startpaket-till-v-for-samarbete-framat" },
-    { "party": "M", "kind": "debattartikel", "speaker": "Simon Lindgren och Christofer Lundholm (M)", "outlet": "Hallandsposten", "title": "Moderaterna tror på människors egen förmåga", "url": "https://www.hallandsposten.se/asikter/debatt/moderaterna-tror-pa-manniskors-egen-formaga.3d1feda3-7474-4595-8986-75b6c3420439" },
-    { "party": "M", "kind": "debattartikel", "speaker": "Moderaterna i Stockholm", "outlet": "moderaterna.se", "title": "Ni måste sluta ducka om invandringen, S", "url": "https://moderaterna.se/stockholm/nyhet/debattartikel-ni-maste-sluta-ducka-om-invandringen-s/" },
-    { "party": "SD", "kind": "debattartikel", "speaker": "Ted Nyberg (SD)", "outlet": "Oskarshamns-Nytt", "date": "2026-12-11", "title": "Ted Nyberg (SD) replikerar på en insändare", "url": "https://oskarshamns-nytt.se/ted-nyberg-sd-replikerar-pa-en-insandare-svaret-ar-nej" },
-    { "party": "V", "kind": "debattartikel", "speaker": "Vänsterpartiet i Västmanland", "outlet": "VLT", "date": "2026-12-11", "title": "V: Västmanlänningarna vill ha mer vänsterpolitik", "url": "https://www.vlt.se/opinion/debatt/v-vastmanlanningarna-vill-ha-mer-vansterpolitik/" },
-    { "party": "V", "kind": "pressmeddelande", "speaker": "Vänsterpartiet", "outlet": "vansterpartiet.se", "title": "V, S och MP lade gemensam budget för välfärd, klimat och din plånbok", "url": "https://www.vansterpartiet.se/nyheter/v-s-och-mp-lade-gemensam-budget-for-valfard-klimat-och-din-planbok/" },
-    { "party": "C", "kind": "debattartikel", "speaker": "Centerpartiet i Region Västerbotten", "outlet": "centerpartiet.se", "date": "2026-08-26", "title": "Skrota krångel med remisser, en väg in till BUP", "url": "https://www.centerpartiet.se/centerpartiet-lokalt/vasterbotten/region-vasterbotten/nyheter/nyhetsarkiv/2026-08-26-debatt--skrota-krangel-med-remisser---en-vag-in-till-bup" },
-    { "party": "KD", "kind": "debattartikel", "speaker": "Tony Meshko (KD)", "outlet": "Eskilstuna-Kuriren", "date": "2026-12-09", "title": "Barnens trygghet får aldrig äventyras", "url": "https://ekuriren.se/debatt/artikel/barnens-trygghet-far-aldrig-aventyras/lw6dmxyj" },
-    { "party": "KD", "kind": "debattartikel", "speaker": "Carolina Landberg (KD)", "outlet": "Fryksdalsbygden", "title": "Förslag som försvagar demokratin", "url": "https://fryksdalsbygden.se/debatt/forslag-som-forsvagar-demokratin" },
-    { "party": "MP", "kind": "debattartikel", "speaker": "Amanda Lind och Daniel Helldén (MP)", "outlet": "Sveriges Natur", "date": "2026-05-07", "title": "Sverige blir säkrare med grön politik", "url": "https://www.sverigesnatur.org/opinion/debatt/sverige-blir-sakrare-med-gron-politik/" },
-    { "party": "MP", "kind": "debattartikel", "speaker": "Daniel Helldén och Linus Lakso (MP)", "outlet": "GP", "title": "Var ska elen komma ifrån, Ebba Busch?", "url": "https://www.gp.se/debatt/var-ska-elen-komma-ifran-ebba-busch.6679c809-3591-4ea4-b6de-e92a8bb5f59b" },
-    { "party": "L", "kind": "debattartikel", "speaker": "Simona Mohamsson (L)", "outlet": "Liberal Debatt", "date": "2026-03-19", "title": "Därför behövs Liberalerna", "url": "https://www.liberaldebatt.se/2026/03/simona-mohamsson-darfor-behovs-liberalerna/" },
-    { "party": "L", "kind": "debattartikel", "speaker": "Simona Mohamsson (L)", "outlet": "Vi Lärare", "date": "2026-08-31", "title": "Arbetet med att återreglera svensk skola har påbörjats", "url": "https://www.vilarare.se/nyheter/vi-larare-debatt/arbetet-med-att-aterreglera-svensk-skola-har-paborjats/" },
-    { "party": "alla", "kind": "debatt", "speaker": "Partiledarna för alla åtta riksdagspartier", "outlet": "SVT", "title": "Val 2026: Slutdebatten", "url": "https://www.svtplay.se/val-2026-slutdebatten", "note": "Behöver en utskrift med talare och tidskoder (Ny debatt)." }
+    {
+      "party": "S",
+      "kind": "pressmeddelande",
+      "speaker": "Socialdemokraterna, Centerpartiet och Miljöpartiet",
+      "date": "2026-11-26",
+      "title": "S, C och MP:s startpaket till V för samarbete framåt",
+      "url": "https://www.socialdemokraterna.se/nyheter/nyheter/2026-11-26-s-c-och-mps-startpaket-till-v-for-samarbete-framat"
+    },
+    {
+      "party": "M",
+      "kind": "debattartikel",
+      "speaker": "Simon Lindgren och Christofer Lundholm (M)",
+      "outlet": "Hallandsposten",
+      "title": "Moderaterna tror på människors egen förmåga",
+      "url": "https://www.hallandsposten.se/asikter/debatt/moderaterna-tror-pa-manniskors-egen-formaga.3d1feda3-7474-4595-8986-75b6c3420439"
+    },
+    {
+      "party": "M",
+      "kind": "debattartikel",
+      "speaker": "Moderaterna i Stockholm",
+      "outlet": "moderaterna.se",
+      "title": "Ni måste sluta ducka om invandringen, S",
+      "url": "https://moderaterna.se/stockholm/nyhet/debattartikel-ni-maste-sluta-ducka-om-invandringen-s/"
+    },
+    {
+      "party": "SD",
+      "kind": "debattartikel",
+      "speaker": "Ted Nyberg (SD)",
+      "outlet": "Oskarshamns-Nytt",
+      "date": "2026-12-11",
+      "title": "Ted Nyberg (SD) replikerar på en insändare",
+      "url": "https://oskarshamns-nytt.se/ted-nyberg-sd-replikerar-pa-en-insandare-svaret-ar-nej"
+    },
+    {
+      "party": "V",
+      "kind": "debattartikel",
+      "speaker": "Vänsterpartiet i Västmanland",
+      "outlet": "VLT",
+      "date": "2026-12-11",
+      "title": "V: Västmanlänningarna vill ha mer vänsterpolitik",
+      "url": "https://www.vlt.se/opinion/debatt/v-vastmanlanningarna-vill-ha-mer-vansterpolitik/"
+    },
+    {
+      "party": "V",
+      "kind": "pressmeddelande",
+      "speaker": "Vänsterpartiet",
+      "outlet": "vansterpartiet.se",
+      "title": "V, S och MP lade gemensam budget för välfärd, klimat och din plånbok",
+      "url": "https://www.vansterpartiet.se/nyheter/v-s-och-mp-lade-gemensam-budget-for-valfard-klimat-och-din-planbok/"
+    },
+    {
+      "party": "C",
+      "kind": "debattartikel",
+      "speaker": "Centerpartiet i Region Västerbotten",
+      "outlet": "centerpartiet.se",
+      "date": "2026-08-26",
+      "title": "Skrota krångel med remisser, en väg in till BUP",
+      "url": "https://www.centerpartiet.se/centerpartiet-lokalt/vasterbotten/region-vasterbotten/nyheter/nyhetsarkiv/2026-08-26-debatt--skrota-krangel-med-remisser---en-vag-in-till-bup"
+    },
+    {
+      "party": "KD",
+      "kind": "debattartikel",
+      "speaker": "Tony Meshko (KD)",
+      "outlet": "Eskilstuna-Kuriren",
+      "date": "2026-12-09",
+      "title": "Barnens trygghet får aldrig äventyras",
+      "url": "https://ekuriren.se/debatt/artikel/barnens-trygghet-far-aldrig-aventyras/lw6dmxyj"
+    },
+    {
+      "party": "KD",
+      "kind": "debattartikel",
+      "speaker": "Carolina Landberg (KD)",
+      "outlet": "Fryksdalsbygden",
+      "title": "Förslag som försvagar demokratin",
+      "url": "https://fryksdalsbygden.se/debatt/forslag-som-forsvagar-demokratin"
+    },
+    {
+      "party": "MP",
+      "kind": "debattartikel",
+      "speaker": "Amanda Lind och Daniel Helldén (MP)",
+      "outlet": "Sveriges Natur",
+      "date": "2026-05-07",
+      "title": "Sverige blir säkrare med grön politik",
+      "url": "https://www.sverigesnatur.org/opinion/debatt/sverige-blir-sakrare-med-gron-politik/"
+    },
+    {
+      "party": "MP",
+      "kind": "debattartikel",
+      "speaker": "Daniel Helldén och Linus Lakso (MP)",
+      "outlet": "GP",
+      "title": "Var ska elen komma ifrån, Ebba Busch?",
+      "url": "https://www.gp.se/debatt/var-ska-elen-komma-ifran-ebba-busch.6679c809-3591-4ea4-b6de-e92a8bb5f59b"
+    },
+    {
+      "party": "L",
+      "kind": "debattartikel",
+      "speaker": "Simona Mohamsson (L)",
+      "outlet": "Liberal Debatt",
+      "date": "2026-03-19",
+      "title": "Därför behövs Liberalerna",
+      "url": "https://www.liberaldebatt.se/2026/03/simona-mohamsson-darfor-behovs-liberalerna/"
+    },
+    {
+      "party": "L",
+      "kind": "debattartikel",
+      "speaker": "Simona Mohamsson (L)",
+      "outlet": "Vi Lärare",
+      "date": "2026-08-31",
+      "title": "Arbetet med att återreglera svensk skola har påbörjats",
+      "url": "https://www.vilarare.se/nyheter/vi-larare-debatt/arbetet-med-att-aterreglera-svensk-skola-har-paborjats/"
+    }
   ],
   "saknas": [
-    { "party": "S", "what": "Magdalena Anderssons debattartikel i Expressen om regeringsfrågan och skogsägandet (hösten 2026)" },
-    { "party": "S", "what": "S, V och MP:s gemensamma budgetartikel i Aftonbladet (december 2026)" },
-    { "party": "SD", "what": "Jimmie Åkessons debattartikel i Expressen om svenskhet (oktober 2026)" },
-    { "party": "SD", "what": "Henrik Vinges debattartikel i Expressen om budgetomröstningen (3 december 2026)" },
-    { "party": "C", "what": "Elisabeth Thand Ringqvists debattartikel i SvD om sonderingsuppdraget (oktober 2026)" },
-    { "party": "C", "what": "41 centerpartister i Expressen: Dags att pröva Kristerssons totalpaket (november 2026)" },
-    { "party": "KD", "what": "M, KD och L:s gemensamma debattartikel om assistansersättningen (december 2026)" }
+    {
+      "party": "S",
+      "what": "Magdalena Anderssons debattartikel i Expressen om regeringsfrågan och skogsägandet (hösten 2026)"
+    },
+    {
+      "party": "S",
+      "what": "S, V och MP:s gemensamma budgetartikel i Aftonbladet (december 2026)"
+    },
+    {
+      "party": "SD",
+      "what": "Jimmie Åkessons debattartikel i Expressen om svenskhet (oktober 2026)"
+    },
+    {
+      "party": "SD",
+      "what": "Henrik Vinges debattartikel i Expressen om budgetomröstningen (3 december 2026)"
+    },
+    {
+      "party": "C",
+      "what": "Elisabeth Thand Ringqvists debattartikel i SvD om sonderingsuppdraget (oktober 2026)"
+    },
+    {
+      "party": "C",
+      "what": "41 centerpartister i Expressen: Dags att pröva Kristerssons totalpaket (november 2026)"
+    },
+    {
+      "party": "KD",
+      "what": "M, KD och L:s gemensamma debattartikel om assistansersättningen (december 2026)"
+    }
   ]
 }

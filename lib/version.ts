@@ -1,7 +1,12 @@
-// Which version of the checking rules produced a verdict. Bump PIPELINE_VERSION whenever a change
-// can alter verdicts, and say what changed below. Verdicts below the minimum version are "stale":
-// they are not shown as errors, are hidden on the published site, and are listed by
-// `npm run recheck` for checking again.
+// Which version of the checking rules produced a verdict, as "MAJOR.MINOR".
+//  - MAJOR: a change that can make an existing verdict wrong (a new tolerance, a parsing fix, a
+//    stricter source rule). Verdicts from an older major version than the minimum are "stale": they
+//    are not shown as errors, are hidden on the published site, and are listed by `npm run recheck`.
+//  - MINOR: a change that adds without overturning (a new kind of statement, a new source for
+//    statements that were not checked before). Older verdicts stay valid.
+// Bump one of them whenever a change can alter verdicts, and say what changed below.
+//
+// Versions were plain numbers up to 9; 1–7 read as 1.0–7.0, and 8 and 9 (additive) as 7.1 and 7.2.
 //
 // 1  everything before versions were recorded (evidence without `version`)
 // 2  second check on every error (review.ts), complement shares, 5 % margin,
@@ -23,36 +28,52 @@
 //    governments coded after the 2026 election (Tidö as caretaker to 2026-12-03, then M, C, KD, L),
 //    which changes whose proposals are searched in propositions
 
-// 8  a second extraction pass finds statements of fact without a number ("påstående", read on
+// 7.1 (was 8) a second extraction pass finds statements of fact without a number ("påstående", read on
 //    trusted web pages) and rhetorical moves ("retorik", shown only when the second check confirms
 //    them); the extractor is told what kind of text it reads (debate article, debate turn, post)
 
-// 9  SVT and Sveriges Radio join the trusted web sources, for statements of fact only (a figure must
+// 7.2 (was 9) SVT and Sveriges Radio join the trusted web sources, for statements of fact only (a figure must
 //    still come from whoever produced it)
 
-export const PIPELINE_VERSION = 9;
+// 7.3 Kolada (municipal and regional key figures) joins the structured sources; it leads table
+//     search only for claims about a municipality, region or county
 
-/** The default minimum. Raise it, or set SIFFROR_MIN_VERSION, to retire older verdicts. */
-export const MIN_VALID_VERSION = 1;
+export const PIPELINE_VERSION = "7.3";
+
+/**
+ * The oldest major version still shown. Raise it after a major bump once the old verdicts have been
+ * checked again (`npm run recheck`), or set SIFFROR_MIN_VERSION. 1 keeps every verdict.
+ */
+export const MIN_VALID_MAJOR = 1;
 
 export function minValidVersion(): number {
   const env = Number(process.env.SIFFROR_MIN_VERSION);
-  return Number.isInteger(env) && env > 0 ? env : MIN_VALID_VERSION;
+  return Number.isInteger(env) && env > 0 ? env : MIN_VALID_MAJOR;
 }
 
-/** Evidence written before versions were recorded is version 1. */
-export const versionOf = (ev: { version?: number }) => ev.version ?? 1;
+type Version = number | string | undefined;
 
-export const isStale = (ev: { version?: number }, min = minValidVersion()) => versionOf(ev) < min;
+/** A stored version as major and minor: absent is 1.0, an old plain number n is n.0 (8 and 9 were 7.1 and 7.2). */
+export function parseVersion(v: Version): { major: number; minor: number } {
+  if (v === undefined || v === null) return { major: 1, minor: 0 };
+  if (typeof v === "number") return v >= 8 ? { major: 7, minor: v - 7 } : { major: v, minor: 0 };
+  const [major, minor] = v.split(".").map(Number);
+  return { major: major || 1, minor: minor || 0 };
+}
+
+/** The major version that produced a verdict. */
+export const versionOf = (ev: { version?: Version }) => parseVersion(ev.version).major;
+
+export const isStale = (ev: { version?: Version }, min = minValidVersion()) => versionOf(ev) < min;
 
 /** Evidence as a response carries it: with `stale` set. */
-export const markStale = <T extends { version?: number }>(ev: T, min = minValidVersion()): T & { stale: boolean } => ({ ...ev, stale: isStale(ev, min) });
+export const markStale = <T extends { version?: Version }>(ev: T, min = minValidVersion()): T & { stale: boolean } => ({ ...ev, stale: isStale(ev, min) });
 
 /**
  * Rows holding evidence, as a response carries them: each evidence marked stale, and on the
  * published site (`drop`) stale ones left out, so an outdated verdict is never shown publicly.
  */
-export function presentRows<R extends { evidence: { version?: number } }>(rows: R[], drop: boolean): R[] {
+export function presentRows<R extends { evidence: { version?: Version } }>(rows: R[], drop: boolean): R[] {
   const min = minValidVersion();
   return rows.filter((r) => !(drop && isStale(r.evidence, min))).map((r) => ({ ...r, evidence: markStale(r.evidence, min) }));
 }

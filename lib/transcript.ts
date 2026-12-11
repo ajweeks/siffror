@@ -153,3 +153,47 @@ export function debateContext(turn: Speech, all: Speech[], chars = 2500): string
   }
   return parts.join("\n\n") || undefined;
 }
+
+// ---------- machine transcripts with numbered voices ----------
+// scripts/transcribe-debate.sh labels voices "Speaker 1", "Speaker 2"…; a person names them before
+// import, because a turn must never be pinned on a politician by guesswork.
+
+const VOICE = /^(\[[\d:.,]+\]\s+)?(Speaker \d+):\s*/;
+
+/** The numbered voices in a transcript, with how much each says and its first words, to name them by. */
+export function voices(text: string): { label: string; turns: number; chars: number; sample: string }[] {
+  const by = new Map<string, { label: string; turns: number; chars: number; sample: string }>();
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(VOICE);
+    if (!m) continue;
+    const said = line.slice(m[0].length).trim();
+    const v = by.get(m[2]) ?? { label: m[2], turns: 0, chars: 0, sample: "" };
+    v.turns++;
+    v.chars += said.length;
+    if (v.sample.length < 160) v.sample = `${v.sample} ${said}`.trim().slice(0, 160);
+    by.set(m[2], v);
+  }
+  return [...by.values()].sort((a, b) => Number(a.label.split(" ")[1]) - Number(b.label.split(" ")[1]));
+}
+
+/**
+ * Put names on numbered voices: `names` maps "Speaker 3" to "Ulf Kristersson (M)" or to a non-politician
+ * ("Programledare"). Every voice must be named; the unnamed ones are returned so nothing is guessed.
+ */
+export function nameVoices(text: string, names: Record<string, string>): { text: string; unnamed: string[] } {
+  const unnamed = new Set<string>();
+  const out = text
+    .split(/\r?\n/)
+    .map((line) =>
+      line.replace(VOICE, (all, ts: string | undefined, label: string) => {
+        const name = names[label]?.trim();
+        if (!name) {
+          unnamed.add(label);
+          return all;
+        }
+        return `${ts ?? ""}${name}: `;
+      }),
+    )
+    .join("\n");
+  return { text: out, unnamed: [...unnamed] };
+}

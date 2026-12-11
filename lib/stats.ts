@@ -234,12 +234,13 @@ export const sourceShort = (id: string) => sourceById(parseTableId(id).source)?.
 
 /** Ensure every adapter module has registered itself. */
 export function loadAdapters() {
-  if (adapters.size >= 3) return;
+  if (adapters.size >= 4) return;
   // Required lazily to avoid an import cycle: the adapters import this module.
   /* eslint-disable @typescript-eslint/no-require-imports */
   require("./scb");
   require("./pxweb1");
   require("./eurostat");
+  require("./kolada");
 }
 
 export const ALL_SOURCE_IDS = STRUCTURED_SOURCES.map((s) => s.id);

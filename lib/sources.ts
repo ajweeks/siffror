@@ -4,7 +4,7 @@
 // verdicts are the model's reading of a page, and the viewer says so. Both lists are shown on the
 // About page and can be switched on and off per request.
 
-export type SourceKind = "pxweb2" | "pxweb1" | "eurostat" | "riksdagen";
+export type SourceKind = "pxweb2" | "pxweb1" | "eurostat" | "kolada" | "riksdagen";
 
 export interface StructuredSource {
   id: string;
@@ -81,6 +81,18 @@ export const STRUCTURED_SOURCES: StructuredSource[] = [
     base: "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data",
     descriptionSv: "EU:s statistikbyrå: jämförelser mellan medlemsländer (arbetslöshet, inflation HIKP, BNP, statsskuld, befolkning, asyl). Ett urval dataset; metadata på engelska.",
     licenseSv: "CC BY 4.0. Källa anges som \"Eurostat\".",
+    rate: 10,
+    enabled: true,
+  },
+  {
+    id: "kolada",
+    kind: "kolada",
+    name: "Kolada (RKA)",
+    short: "Kolada",
+    url: "https://www.kolada.se/",
+    base: "https://api.kolada.se/v3",
+    descriptionSv: "Nyckeltal för alla kommuner och regioner: skola, vård, omsorg, ekonomi, arbetsmarknad, befolkning. Cirka 6 000 nyckeltal, de flesta från SCB och andra myndigheter.",
+    licenseSv: "Öppna data; ange Kolada och den ursprungliga källan.",
     rate: 10,
     enabled: true,
   },

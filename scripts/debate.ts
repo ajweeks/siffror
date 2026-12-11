@@ -4,13 +4,16 @@
 //   npx tsx scripts/debate.ts --debate deb_… [--turn 4]    check (again) an imported debate, or one turn
 // The transcript format is in lib/transcript.ts ("[00:12:34] Namn (S): …", or WebVTT voice tags).
 // --parties is a JSON object of name → party code, for transcripts that label speakers by name only.
+// A machine transcript (scripts/transcribe-debate.sh) labels voices "Speaker 1"…: run without
+// --speakers to list them, then give --speakers names.json ({ "Speaker 1": "Ulf Kristersson (M)",
+// "Speaker 2": "Programledare", … }). Every voice must be named.
 // Options: --extractor <model> --planner <model> --reviewer <model|none>
 import fs from "node:fs";
 import * as sdb from "../lib/db";
 import { llmFromEnv } from "../lib/llm";
 import { checkSpeech } from "../lib/pipeline";
 import { DEFAULT_REVIEWER } from "../lib/review";
-import { debateContext, debateTexts, isPoliticianTurn, newDebateId, parseTranscript } from "../lib/transcript";
+import { debateContext, debateTexts, isPoliticianTurn, nameVoices, newDebateId, parseTranscript, voices } from "../lib/transcript";
 import { VERDICT_LABEL } from "../lib/types";
 import { DEFAULT_EXTRACTOR, DEFAULT_PLANNER, printEvidence } from "./check";
 
@@ -30,7 +33,19 @@ async function main() {
       process.exit(1);
     }
     const parties = flag("--parties") ? (JSON.parse(fs.readFileSync(flag("--parties")!, "utf8")) as Record<string, string>) : {};
-    const turns = parseTranscript(fs.readFileSync(file, "utf8"), parties);
+    let raw = fs.readFileSync(file, "utf8");
+    const numbered = voices(raw);
+    if (numbered.length) {
+      const names = flag("--speakers") ? (JSON.parse(fs.readFileSync(flag("--speakers")!, "utf8")) as Record<string, string>) : null;
+      const named = names ? nameVoices(raw, names) : null;
+      if (!named || named.unnamed.length) {
+        console.error(named ? `Namnge också: ${named.unnamed.join(", ")}` : "Transkriptet har numrerade röster. Namnge dem i en JSON-fil och ge den med --speakers:");
+        for (const v of numbered) console.error(`  "${v.label}": ${v.turns} inlägg, ${v.chars} tecken. ”${v.sample}…”`);
+        process.exit(1);
+      }
+      raw = named.text;
+    }
+    const turns = parseTranscript(raw, parties);
     if (turns.length < 2) {
       console.error("Found fewer than two speaker turns. Each turn starts with 'Namn (Parti):'.");
       process.exit(1);

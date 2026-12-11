@@ -396,8 +396,8 @@ export interface Review {
 
 /** Everything a reviewer needs to audit one verdict. */
 export interface Evidence {
-  /** PIPELINE_VERSION of the rules that produced this (lib/version.ts); absent means 1. */
-  version?: number;
+  /** PIPELINE_VERSION ("MAJOR.MINOR") of the rules that produced this (lib/version.ts); absent means 1.0, a plain number is an old version. */
+  version?: number | string;
   /** Set on responses, never stored: the version is below the minimum, so the verdict needs checking again. */
   stale?: boolean;
   claim: Claim;

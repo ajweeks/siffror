@@ -107,3 +107,23 @@ describe("trusted newsrooms", () => {
     assert.deepEqual(figureDomains(["scb.se", "svt.se", "sverigesradio.se"]), ["scb.se"]);
   });
 });
+
+describe("rules versions", () => {
+  it("read old plain numbers and MAJOR.MINOR alike; only a major version can be stale", async () => {
+    const { parseVersion, isStale } = await import("../lib/version");
+    assert.deepEqual(parseVersion(undefined), { major: 1, minor: 0 });
+    assert.deepEqual(parseVersion(6), { major: 6, minor: 0 });
+    assert.deepEqual(parseVersion(9), { major: 7, minor: 2 });
+    assert.deepEqual(parseVersion("8.3"), { major: 8, minor: 3 });
+    assert.equal(isStale({ version: "7.2" }, 7), false);
+    assert.equal(isStale({ version: 6 }, 7), true);
+  });
+});
+
+describe("local claims", () => {
+  it("are recognised by word", async () => {
+    const { isLocal } = await import("../lib/catalogue");
+    assert.equal(isLocal("andel behöriga elever i kommunen"), true);
+    assert.equal(isLocal("arbetslöshet 15-74 år i Sverige"), false);
+  });
+});

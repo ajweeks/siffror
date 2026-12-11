@@ -60,3 +60,19 @@ Dessutom: ni lämnade efter er ett underskott.`);
     assert.equal(debateContext(texts[0], texts), undefined);
   });
 });
+
+describe("numbered voices", async () => {
+  const { voices, nameVoices, parseTranscript } = await import("../lib/transcript");
+  const raw = "[00:00:01] Speaker 1: Välkomna till debatten.\n\n[00:00:05] Speaker 2: Arbetslösheten har ökat med 100 000.\n\n[00:00:09] Speaker 1: Tack.\n";
+  it("lists them with a sample", () => {
+    const v = voices(raw);
+    assert.deepEqual(v.map((x) => [x.label, x.turns]), [["Speaker 1", 2], ["Speaker 2", 1]]);
+  });
+  it("refuses to import with a voice unnamed, and parses once all are named", () => {
+    assert.deepEqual(nameVoices(raw, { "Speaker 2": "Magdalena Andersson (S)" }).unnamed, ["Speaker 1"]);
+    const named = nameVoices(raw, { "Speaker 1": "Programledare", "Speaker 2": "Magdalena Andersson (S)" });
+    assert.deepEqual(named.unnamed, []);
+    const turns = parseTranscript(named.text);
+    assert.deepEqual(turns.map((t) => [t.speaker, t.party]), [["Programledare", "-"], ["Magdalena Andersson", "S"], ["Programledare", "-"]]);
+  });
+});

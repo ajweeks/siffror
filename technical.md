@@ -48,7 +48,7 @@ In read-only mode nothing calls a model and nothing is written, except reader re
 | `SIFFROR_READONLY=1` | Read-only mode, as above |
 | `SIFFROR_DATA_DIR`, `SIFFROR_DB_PATH` | Where the data and the database are, if not in `data/` |
 | `SIFFROR_ADMIN_TOKEN` | Lets you read reader reports at `/synpunkter` on the live site |
-| `SIFFROR_MIN_VERSION` | Treat verdicts below this rules version as stale (default in `lib/version.ts`) |
+| `SIFFROR_MIN_VERSION` | Treat verdicts from a major rules version below this as stale (default `MIN_VALID_MAJOR` in `lib/version.ts`) |
 
 ## More
 
