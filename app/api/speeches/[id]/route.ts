@@ -4,8 +4,8 @@ import * as sdb from "@/lib/db";
 import { isReadOnly } from "@/lib/mode";
 import { presentRows } from "@/lib/version";
 import { getSpeech } from "@/lib/riksdag";
-import { FULL_TEXT_KINDS, isPublicSpeech } from "@/lib/types";
-import { excerpt } from "@/lib/excerpt";
+import { isPublicSpeech } from "@/lib/types";
+import { excerpt, showsWhole } from "@/lib/excerpt";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,8 +20,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   let latest = stored ? { ...stored, evidence: presentRows(stored.evidence.map((evidence) => ({ evidence })), isReadOnly()).map((r) => r.evidence) } : null;
   const labels = latest ? sdb.labelsFor(latest.evidence.map((e) => e.claim.claimId)) : [];
   // A debate article belongs to its paper and writer: the published site quotes only the checked
-  // sentences, with a link to the original. Riksdag speeches, press releases and posts are shown whole.
-  if (isReadOnly() && speech.source && !FULL_TEXT_KINDS.has(speech.source.kind)) {
+  // sentences, with a link to the original. Riksdag speeches, press releases, posts and the government's own copies are shown whole (showsWhole).
+  if (isReadOnly() && !showsWhole(speech)) {
     const ex = excerpt(speech.text, (latest?.evidence ?? []).map((e) => [e.claim.charStart, e.claim.charEnd]));
     latest = latest && {
       ...latest,

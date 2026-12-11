@@ -4,6 +4,29 @@
 // with "[…]" between them and a link to the original, and moves each claim's offsets to match.
 // Riksdag speeches (free to reuse with attribution) are always shown whole. No I/O.
 
+import type { Speech } from "./types";
+import { FULL_TEXT_KINDS } from "./types";
+
+/** Sites that republish texts for anyone to read: the Government Offices' debate articles, current and archived. */
+const REPUBLISHED_ON = ["regeringen.se"];
+
+/**
+ * Whether the published site shows a text whole: Riksdag speeches, the kinds in FULL_TEXT_KINDS
+ * (press releases, posts), and texts whose link is the government's own full copy (a minister's
+ * debate article on regeringen.se or arkiv.regeringen.se, which the Government Offices
+ * republishes in full). Everything else is excerpted.
+ */
+export function showsWhole(s: Pick<Speech, "source" | "url">): boolean {
+  if (!s.source || FULL_TEXT_KINDS.has(s.source.kind)) return true;
+  let host = "";
+  try {
+    host = new URL(s.url).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return REPUBLISHED_ON.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
 /** Separates excerpts; a paragraph of its own in the speech view. */
 export const EXCERPT_GAP = "[…]";
 

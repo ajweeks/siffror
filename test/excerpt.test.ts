@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { excerpt, sentenceBounds } from "../lib/excerpt";
+import { excerpt, sentenceBounds, showsWhole } from "../lib/excerpt";
 
 const TEXT = "Inledning om vården. Vi satsar 1 miljard kronor på kompetens. Det är mycket.\n\nAndra stycket utan siffror. Hela 80 procent av avdelningarna hade brister. Slut.";
 const at = (needle: string): [number, number] => {
@@ -32,5 +32,19 @@ describe("excerpts", () => {
     assert.equal(ex.text.split("[…]").filter((p) => p.trim()).length, 1);
     assert.equal(excerpt(TEXT, []).text, "");
     assert.equal(excerpt(TEXT, [[-1, -1]]).move(-1, -1), null);
+  });
+});
+
+describe("what the published site shows whole", () => {
+  it("shows speeches, press releases, posts and the government's copies whole; excerpts the rest", () => {
+    const article = (url: string) => ({ url, source: { kind: "debattartikel" as const, outlet: "Aftonbladet" } });
+    assert.equal(showsWhole({ url: "https://data.riksdagen.se/anforande/HE0928-1/html" }), true);
+    assert.equal(showsWhole({ url: "", source: { kind: "pressmeddelande", outlet: "S" } }), true);
+    assert.equal(showsWhole({ url: "", source: { kind: "sociala_medier", outlet: "X" } }), true);
+    assert.equal(showsWhole(article("https://arkiv.regeringen.se/debattartiklar/2026/01/beslutet-vi-ger-varden-en-kompetensmiljard/")), true);
+    assert.equal(showsWhole(article("https://www.regeringen.se/debattartiklar/2025/12/x/")), true);
+    assert.equal(showsWhole(article("https://www.aftonbladet.se/debatt/a/x")), false);
+    assert.equal(showsWhole(article("https://regeringen.se.example.com/x")), false);
+    assert.equal(showsWhole(article("")), false);
   });
 });
