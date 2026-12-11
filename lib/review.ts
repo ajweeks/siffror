@@ -132,7 +132,7 @@ export function reviewUser(ev: Evidence, speech: Speech): string {
     lines.push(
       `Bedömningen bygger på webbsidor, inte en beräkning. Webbgranskarens dom: ${ev.web.verdict}. ${ev.web.summarySv}`,
       ev.web.verdict === "ifrågasatt"
-        ? 'Domen är "ifrågasatt": en betrodd källa anger en annan siffra, men beviset räcker inte för "stämmer inte" (inget ordagrant verifierat citat, eller låg säkerhet). "osäker" behåller markeringen; välj "underkänd" om talaren rimligen kan syfta på något annat än källans siffra.'
+        ? 'Domen är "ifrågasatt": en betrodd källa anger en annan siffra eller säger något annat, men beviset räcker inte för "stämmer inte" (inget ordagrant verifierat citat, eller låg säkerhet). "osäker" behåller markeringen; välj "underkänd" om talaren rimligen kan syfta på något annat än källans siffra.'
         : "",
       ev.web.sourceFigure ? `Källans siffra enligt webbgranskaren: ${ev.web.sourceFigure.text}; programkodens jämförelse med talarens siffra: ${ev.web.sourceFigure.codeVerdict}.` : "",
       ev.web.correctionSv ? `Föreslagen rättelse: ${ev.web.correctionSv}` : "",
@@ -154,7 +154,7 @@ ${c.notesSv ? `Extraktorns anteckning: ${c.notesSv}` : ""}
 <evidence>
 ${lines.filter(Boolean).join("\n")}
 </evidence>
-
+${ev.counterpart ? `\n<motpart>\n${ev.counterpart.speaker} (${ev.counterpart.party}) sade i samma debatt motsatsen: "${ev.counterpart.quote}". Det de är oense om: ${ev.counterpart.pointSv} Båda påståendena kontrollerades mot samma underlag. Att motparten säger emot är inget bevis i sig.\n</motpart>\n` : ""}
 Pröva om anklagelsen att talaren har fel håller.`;
 }
 

@@ -299,7 +299,7 @@ const VERDICT_HELP: Record<string, string> = {
   vilseledande: "Siffran stämmer men ger en felaktig bild. Sätts bara av en granskare.",
   ifrågasatt: "En betrodd webbplats anger en annan siffra eller säger något annat, men underlaget räcker inte för att säga att talaren har fel: talaren kan syfta på något annat. Prövas av den andra kontrollen som ett fel.",
   stämmer_ungefär: "Inom 10 procent (högst 2 procentenheter).",
-  stämmer: "Inom 5 procent (högst 1 procentenhet), eller inom avrundningen av talarens siffra.",
+  stämmer: "Inom 5 procent (högst 1 procentenhet), eller inom avrundningen av talarens siffra. Ett bråk som \"var fjärde\" stämmer när andelen ligger närmare det än något annat vanligt bråk. En jämförelse utan siffra (\"högre nu än då\") stämmer när utvecklingen gått åt det håll talaren säger.",
   ej_kontrollerbar: "För vagt, eller ingen källa täcker uppgiften.",
   annan_källa: "Bygger troligen på en källa verktyget inte kan fråga.",
 };
@@ -313,5 +313,6 @@ const ERROR_HELP: Record<string, string> = {
   nominellt_reellt: "löpande och fasta priser har blandats",
   fel_definition: "olika definitioner har blandats (t.ex. AKU och registrerad arbetslöshet)",
   vald_baslinje: "startåret är valt så att trenden vänds eller förstoras",
+  fel_riktning: "det gick åt andra hållet än talaren säger",
   annan: "passar inte i taxonomin",
 };

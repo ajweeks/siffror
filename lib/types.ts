@@ -5,8 +5,9 @@
 export type Topic = "befolkning" | "arbetsmarknad" | "priser" | "annat";
 export const TOPICS: Topic[] = ["befolkning", "arbetsmarknad", "priser", "annat"];
 
-export type ClaimType = "level" | "absolute_change" | "percent_change" | "percentage_point_change" | "ratio" | "share" | "rank";
-export const CLAIM_TYPES: ClaimType[] = ["level", "absolute_change", "percent_change", "percentage_point_change", "ratio", "share", "rank"];
+/** "comparison": two periods compared without a figure ("statsskulden var högre då än nu"); see `Claim.direction`. */
+export type ClaimType = "level" | "absolute_change" | "percent_change" | "percentage_point_change" | "ratio" | "share" | "rank" | "comparison";
+export const CLAIM_TYPES: ClaimType[] = ["level", "absolute_change", "percent_change", "percentage_point_change", "ratio", "share", "rank", "comparison"];
 
 /**
  * "ifrågasatt": a trusted web source gives another figure, but the evidence falls short of "stämmer_inte" (webcheck.ts).
@@ -25,6 +26,7 @@ export type ErrorType =
   | "nominellt_reellt"
   | "fel_definition"
   | "vald_baslinje"
+  | "fel_riktning"
   | "annan";
 
 /** Units a stated figure can carry after parsing. */
@@ -118,8 +120,10 @@ export interface Claim {
   quote: string;
   charStart: number;
   charEnd: number;
-  /** Verbatim number phrase inside the quote ("8,7 procent", "nästan en miljon"). */
+  /** Verbatim number phrase inside the quote ("8,7 procent", "nästan en miljon"); for a comparison, the comparing words ("högre då än nu"). */
   numberText: string;
+  /** For a comparison: what happened from `comparisonPeriodSv` to `periodSv`, as the speaker says ("högre då än nu" is "ned"). */
+  direction?: "upp" | "ned";
   stated: StatedValue | null;
   /** What's measured, as the speaker put it ("arbetslösheten"). */
   quantitySv: string;
@@ -394,6 +398,17 @@ export interface Review {
   error?: string;
 }
 
+/** The opposite statement in a debate, as the joint check and the cards use it. */
+export interface Counterpart {
+  claimId: string;
+  speechId: string;
+  speaker: string;
+  party: string;
+  quote: string;
+  /** What the two disagree on, in one Swedish sentence. */
+  pointSv: string;
+}
+
 /** Everything a reviewer needs to audit one verdict. */
 export interface Evidence {
   /** PIPELINE_VERSION ("MAJOR.MINOR") of the rules that produced this (lib/version.ts); absent means 1.0, a plain number is an old version. */
@@ -415,6 +430,8 @@ export interface Evidence {
   proposal?: ProposalCheck | null;
   /** Present when the verdict accused the speaker and went to the second check. */
   review?: Review | null;
+  /** Another speaker's statement in the same debate that this one contradicts; both were checked together (lib/contradictions.ts). */
+  counterpart?: Counterpart | null;
   reasonSv: string | null;
   error: string | null;
   cost: { inputTokens: number; outputTokens: number; costUsd: number };
@@ -450,5 +467,6 @@ export const ERROR_LABEL: Record<ErrorType, string> = {
   nominellt_reellt: "Nominellt/reellt",
   fel_definition: "Fel definition",
   vald_baslinje: "Vald baslinje",
+  fel_riktning: "Fel riktning",
   annan: "Annat fel",
 };

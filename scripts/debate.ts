@@ -2,6 +2,9 @@
 //   npx tsx scripts/debate.ts --file debatt.txt --title "SVT:s partiledardebatt" --date 2026-11-15
 //        [--outlet SVT] [--url https://…] [--parties parties.json] [--no-check]
 //   npx tsx scripts/debate.ts --debate deb_… [--turn 4]    check (again) an imported debate, or one turn
+//   npx tsx scripts/debate.ts --debate deb_… --joint       only check contradicting statements together
+// After every turn is checked, statements by two speakers that contradict each other are checked
+// again together (lib/contradictions.ts); --no-joint skips that.
 // The transcript format is in lib/transcript.ts ("[00:12:34] Namn (S): …", or WebVTT voice tags).
 // --parties is a JSON object of name → party code, for transcripts that label speakers by name only.
 // A machine transcript (scripts/transcribe-debate.sh) labels voices "Speaker 1"…: run without
@@ -11,7 +14,11 @@
 import fs from "node:fs";
 import * as sdb from "../lib/db";
 import { llmFromEnv } from "../lib/llm";
-import { checkSpeech } from "../lib/pipeline";
+import type { Evidence } from "../lib/types";
+import { findContradictions, candidates, counterpartOf } from "../lib/contradictions";
+import { addLlmUsage, NO_LLM_USAGE, type LlmUsage } from "../lib/llm";
+import type { Llm } from "litmus/lib/llm";
+import { checkClaim, checkSpeech } from "../lib/pipeline";
 import { DEFAULT_REVIEWER } from "../lib/review";
 import { debateContext, debateTexts, isPoliticianTurn, nameVoices, newDebateId, parseTranscript, voices } from "../lib/transcript";
 import { VERDICT_LABEL } from "../lib/types";
@@ -63,11 +70,14 @@ async function main() {
   }
   const all = sdb.debateTurns(debateId);
   const only = flag("--turn");
+  if (process.argv.includes("--joint")) {
+    const cost = await jointCheck(debateId, llmFromEnv(), modelsFromFlags());
+    console.log(`\nKlart: $${cost.toFixed(3)}. Öppna /debatt/${debateId}`);
+    return;
+  }
   const turns = all.filter((t) => (only ? String(t.source?.turn) === only : isPoliticianTurn(t)));
   const llm = llmFromEnv();
-  const models = { extractorModel: flag("--extractor") ?? DEFAULT_EXTRACTOR, plannerModel: flag("--planner") ?? DEFAULT_PLANNER };
-  const reviewerFlag = flag("--reviewer");
-  const reviewerModel = reviewerFlag === "none" ? null : (reviewerFlag ?? DEFAULT_REVIEWER);
+  const { reviewerModel, ...models } = modelsFromFlags();
   let total = 0;
   for (const t of turns) {
     console.log(`\n=== ${t.source?.turn}. ${t.speaker} (${t.party}) ===`);
@@ -88,7 +98,57 @@ async function main() {
     for (const ev of result.evidence) counts[ev.verdict ?? "ingen"] = (counts[ev.verdict ?? "ingen"] ?? 0) + 1;
     console.log(`  → ${Object.entries(counts).map(([v, n]) => `${n} ${VERDICT_LABEL[v as keyof typeof VERDICT_LABEL] ?? v}`).join(", ") || "inga uttalanden"}`);
   }
+  if (!only && !process.argv.includes("--no-joint")) total += await jointCheck(debateId, llm, { ...models, reviewerModel });
   console.log(`\nKlart: ${turns.length} inlägg, $${total.toFixed(3)}. Öppna /debatt/${debateId}`);
+}
+
+function modelsFromFlags() {
+  const reviewerFlag = flag("--reviewer");
+  return {
+    extractorModel: flag("--extractor") ?? DEFAULT_EXTRACTOR,
+    plannerModel: flag("--planner") ?? DEFAULT_PLANNER,
+    reviewerModel: reviewerFlag === "none" ? null : (reviewerFlag ?? DEFAULT_REVIEWER),
+  };
+}
+
+/**
+ * Check statements that contradict each other together. Each changed turn gets a new run holding
+ * all its newest evidence, so the text view (newest run) and the record (newest per claim) agree.
+ */
+async function jointCheck(debateId: string, llm: Llm, models: { extractorModel: string; plannerModel: string; reviewerModel: string | null }): Promise<number> {
+  const started = Date.now();
+  const turns = sdb
+    .debateTurns(debateId)
+    .filter(isPoliticianTurn)
+    .map((speech) => ({ speech, evidence: sdb.latestRun(speech.id)?.evidence ?? [] }));
+  const found = await findContradictions(llm, models.extractorModel, candidates(turns));
+  console.log(`\n=== Motsägelser: ${found.pairs.length} par ===`);
+  const updated = new Map<string, Evidence>();
+  const usage = new Map<string, LlmUsage>();
+  for (const p of found.pairs) {
+    console.log(`  ${p.a.speech.speaker} mot ${p.b.speech.speaker}: ${p.pointSv}`);
+    for (const [x, y] of [[p.a, p.b], [p.b, p.a]] as const) {
+      const ev = await checkClaim(x.ev.claim, x.speech, { llm, ...models, counterpart: counterpartOf(y, p.pointSv) });
+      updated.set(ev.claim.claimId, ev);
+      usage.set(x.speech.id, addLlmUsage(usage.get(x.speech.id) ?? NO_LLM_USAGE, ev.cost));
+      const was = x.ev.verdict ? VERDICT_LABEL[x.ev.verdict] : "ingen";
+      const now = ev.verdict ? VERDICT_LABEL[ev.verdict] : "ingen";
+      console.log(`    ${x.speech.speaker}: ${was}${was === now ? "" : ` blir ${now}`}. ”${x.ev.claim.quote.slice(0, 90)}”`);
+    }
+  }
+  let total = found.usage.costUsd;
+  let first = true;
+  for (const t of turns) {
+    if (!t.evidence.some((e) => updated.has(e.claim.claimId))) continue;
+    const run = sdb.createRun({ speechId: t.speech.id, ...models });
+    for (const e of t.evidence) sdb.saveEvidence(run.id, updated.get(e.claim.claimId) ?? e);
+    // The pair search is charged to the first changed turn, so the spending total stays whole.
+    const u = first ? addLlmUsage(usage.get(t.speech.id) ?? NO_LLM_USAGE, found.usage) : (usage.get(t.speech.id) ?? NO_LLM_USAGE);
+    first = false;
+    sdb.finishRun(run.id, u, Math.max(1, Date.now() - started));
+    total += usage.get(t.speech.id)?.costUsd ?? 0;
+  }
+  return total;
 }
 
 main().catch((err) => {

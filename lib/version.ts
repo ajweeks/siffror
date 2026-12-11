@@ -38,7 +38,17 @@
 // 7.3 Kolada (municipal and regional key figures) joins the structured sources; it leads table
 //     search only for claims about a municipality, region or county
 
-export const PIPELINE_VERSION = "7.3";
+// 8.0 a statement of several parts ("agaförbudet infördes av Folkpartiet, och sedan avreglerades
+//     skolan") is extracted as one statement per part, and a web check says "stämmer" only when
+//     every part is supported (an older "stämmer" may rest on half a statement). In a debate,
+//     statements by two speakers that contradict each other are checked again together, each with
+//     the other in view (lib/contradictions.ts). The second check's "ifrågasatt" no longer assumes
+//     the source gave a figure. A share said as a fraction "stämmer" when it is closest to that
+//     fraction of those people say ("nästan hälften" from 41,7 %). Comparisons without a figure
+//     ("högre då än nu") are checked for direction between two periods (were "ej_kontrollerbar").
+//     Kolada leads table search only when the claim's population is local, not its search words.
+
+export const PIPELINE_VERSION = "8.0";
 
 /**
  * The oldest major version still shown. Raise it after a major bump once the old verdicts have been

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { compare, findAlternatives, judge, sensitivity, toComputedUnit, tolerances } from "../lib/compare";
+import { compare, compareDirection, findAlternatives, fractionBand, judge, sensitivity, toComputedUnit, tolerances } from "../lib/compare";
+import { parseSwedishNumber } from "../lib/numbers";
 import type { Probes } from "../lib/compute";
 import { cellsOf } from "../lib/jsonstat";
 import { inferUnit } from "../lib/compute";
@@ -253,5 +254,65 @@ describe("inferUnit", () => {
   it("reads plain 'antal' and 'procent' bases", () => {
     const [cell] = cellsOf(DATA);
     assert.equal(inferUnit(META, cell).unit, "procent");
+  });
+});
+
+describe("fractions round to the nearest spoken fraction", () => {
+  const said = (text: string) => parseSwedishNumber(text)!;
+  it("reads 'nästan hälften' as anything from about 41,7 % up to half", () => {
+    assert.deepEqual(fractionBand(said("hälften"))!.map((x) => Math.round(x * 10) / 10), [41.7, 58.3]);
+    assert.equal(judge(said("nästan hälften"), 42).verdict, "stämmer"); // Brå's own wording for 42 %
+    assert.equal(judge(said("nästan hälften"), 40).verdict, "stämmer_ungefär");
+    assert.equal(judge(said("nästan hälften"), 53).verdict, "stämmer_inte");
+  });
+  it("reads 'var fjärde' as closer to 1/4 than to 1/5 or 1/3", () => {
+    assert.equal(judge(said("var fjärde"), 22.6).verdict, "stämmer");
+    assert.equal(judge(said("var fjärde"), 29).verdict, "stämmer");
+    assert.notEqual(judge(said("var fjärde"), 30).verdict, "stämmer");
+    assert.equal(judge(said("drygt var fjärde"), 24).verdict, "stämmer_ungefär");
+  });
+  it("leaves bounds, plain percentages and other units alone", () => {
+    assert.equal(fractionBand(said("25 procent")), null);
+    assert.equal(judge(said("över hälften"), 45).verdict, "stämmer_inte");
+    assert.equal(judge(said("25 procent"), 29).verdict, "stämmer_inte");
+  });
+  it("says in the explanation that the fraction is a rounding", () => {
+    assert.ok(judge(said("nästan hälften"), 42).band);
+    assert.equal(judge(said("nästan hälften"), 49.5).band, undefined);
+  });
+});
+
+describe("comparisons without a figure", () => {
+  const tot = cellsOf(DATA).filter((c) => c.coords.Alder.code === "tot15-74"); // 2022 7,5; 2023 7,7; 2024 8,4; 2025 8,7
+  const at = (y: string) => tot.find((c) => c.coords.Tid.code === y)!;
+  const query = (from: string, to: string): StatQuery => ({
+    tableId: "TAB1", operation: "absolute_change", complement: false,
+    selection: [{ variableCode: "Alder", valueCodes: ["tot15-74"] }, { variableCode: "ContentsCode", valueCodes: ["X"] }, { variableCode: "Tid", valueCodes: [from, to] }],
+    metadataNotesSv: [], reasoningSv: "", plannerModel: "test",
+  } as StatQuery);
+  const comp = (from: string, to: string): Computation => ({
+    tableId: "scb:TAB1", sourceId: "scb", sourceShort: "SCB", tableLabel: META.label, tableUrl: "", scbUnit: "procent", scale: 1,
+    cells: [at(from), at(to)], result: at(to).value! - at(from).value!, resultUnit: "procent", traceSv: [], tableUpdated: META.updated, retrievedAt: "", cacheKeys: [],
+  });
+  const none: Probes = { series: null, byDim: [], cacheKeys: [] };
+  const claim = (direction: "upp" | "ned", numberText: string) => ({ direction, numberText, claimType: "comparison" } as never);
+
+  it("judges the direction from the earlier period to the later", () => {
+    const up = compareDirection(claim("upp", "högre nu än 2022"), query("2022", "2025"), META, comp("2022", "2025"), none, "2026-03-01");
+    assert.equal(up.verdict, "stämmer");
+    assert.match(up.explanationSv, /7,5 procent \(2022\) och 8,7 procent \(2025\), en ökning/);
+    const down = compareDirection(claim("ned", "lägre nu än 2022"), query("2022", "2025"), META, comp("2022", "2025"), none, "2026-03-01");
+    assert.equal(down.verdict, "stämmer_inte");
+    assert.equal(down.errorType, "fel_riktning");
+  });
+  it("orders the periods itself when the planner gave them backwards", () => {
+    assert.equal(compareDirection(claim("upp", "högre nu"), query("2025", "2022"), META, comp("2025", "2022"), none, "2026-03-01").verdict, "stämmer");
+  });
+  it("reads a change within 1 % of the start as about unchanged", () => {
+    const flatComp = { ...comp("2022", "2025"), cells: [{ ...at("2022"), value: 8.7 }, at("2025")] };
+    assert.equal(compareDirection(claim("ned", "lägre nu"), query("2022", "2025"), META, flatComp, none, "2026-03-01").verdict, "stämmer_ungefär");
+  });
+  it("can't judge without a direction", () => {
+    assert.equal(compareDirection({ numberText: "annorlunda" } as never, query("2022", "2025"), META, comp("2022", "2025"), none, "2026-03-01").verdict, "ej_kontrollerbar");
   });
 });

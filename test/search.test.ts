@@ -126,4 +126,12 @@ describe("local claims", () => {
     assert.equal(isLocal("andel behöriga elever i kommunen"), true);
     assert.equal(isLocal("arbetslöshet 15-74 år i Sverige"), false);
   });
+  it("are judged from who the figure covers, not from SCB's words in the search terms", async () => {
+    const { periodHints } = await import("../lib/plan");
+    const claim = { periodSv: "senaste", comparisonPeriodSv: "2015", populationSv: "Sverige", searchTermsSv: ["folkmängd efter region och år"] } as never;
+    assert.deepEqual(periodHints(claim, "2026-06-10"), { year: 2026, fromYear: 2015 });
+    const { searchTables } = await import("../lib/catalogue");
+    const national = searchTables("folkmängd efter region och år befolkningsförändringar", { local: false, fromYear: 2015, limit: 5 });
+    assert.ok(national.every((t) => t.source !== "kolada"), national.map((t) => t.id).join(" "));
+  });
 });

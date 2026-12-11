@@ -56,8 +56,27 @@ export function toComputedUnit(stated: StatedValue, computedUnit: Unit): StatedV
   return { ...stated, value: stated.value * f, unit: computedUnit, precisionExp: stated.precisionExp + Math.log10(f), range: stated.range ? [stated.range[0] * f, stated.range[1] * f] : undefined };
 }
 
+/** The fractions people say ("var tionde", "var femte", "var fjärde", "var tredje", "hälften", "två av tre", "tre av fyra", "fyra av fem", "nio av tio"), as shares of 1. */
+export const SPOKEN_FRACTIONS = [1 / 10, 1 / 5, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 4 / 5, 9 / 10];
+
+/**
+ * A share said as a fraction is a rounding to the nearest fraction people say: "var fjärde" is right
+ * for any share closer to 1/4 than to 1/5 or 1/3. The band in percent, halfway to the next spoken
+ * fraction on either side (0 and 100 at the ends); null when the figure wasn't said as a fraction.
+ */
+export function fractionBand(stated: StatedValue): [number, number] | null {
+  if (stated.unit !== "procent" || stated.range) return null;
+  const said = readFraction(normalizeSv(stated.text));
+  if (!said) return null;
+  const f = said.fraction * 100;
+  const others = SPOKEN_FRACTIONS.map((x) => x * 100).filter((x) => Math.abs(x - f) > 1e-6);
+  const below = Math.max(0, ...others.filter((x) => x < f));
+  const above = Math.min(100, ...others.filter((x) => x > f));
+  return [(below + f) / 2, (f + above) / 2];
+}
+
 /** The verdict for one stated/computed pair, honouring the speaker's qualifier. */
-export function judge(stated: StatedValue, computed: number): { verdict: Verdict; strict: number; loose: number } {
+export function judge(stated: StatedValue, computed: number): { verdict: Verdict; strict: number; loose: number; band?: [number, number] } {
   const { strict, loose } = tolerances(stated);
   const s = stated.value;
   const within = (lo: number, hi: number) => computed >= lo && computed <= hi;
@@ -93,6 +112,17 @@ export function judge(stated: StatedValue, computed: number): { verdict: Verdict
         ok = within(s - strict, s + strict);
         near = within(s - loose, s + loose);
     }
+  }
+  // A fraction widens the "stämmer" band to the nearest-fraction band ("nästan hälften" from about
+  // 41,7 %, up to the fraction itself), never narrows it. Bounds ("över hälften") keep their rule.
+  const fb = ["över", "minst", "under", "högst"].includes(stated.modifier) ? null : fractionBand(stated);
+  if (fb) {
+    let [lo, hi] = fb;
+    if (stated.modifier === "nästan" || stated.modifier === "knappt") hi = s + strict / 5;
+    if (stated.modifier === "drygt") lo = s - strict / 5;
+    if (!ok && within(lo, hi)) return { verdict: "stämmer", strict, loose, band: [lo, hi] };
+    // "Stämmer ungefär" reaches the usual loose margin beyond the band.
+    if (!ok && within(lo - loose, hi + loose)) near = true;
   }
   return { verdict: ok ? "stämmer" : near ? "stämmer_ungefär" : "stämmer_inte", strict, loose };
 }
@@ -231,7 +261,7 @@ export function compare(claim: Claim, q: StatQuery, ds: JsonStat, computation: C
       explanationSv: `Talaren anger ${formatSv(stated0.value, stated0.unit)} men tabellens värde är i ${computation.resultUnit} (${fmtC}); enheterna kan inte jämföras.`,
     };
   }
-  const { verdict, strict, loose } = judge(stated, computation.result);
+  const { verdict, strict, loose, band } = judge(stated, computation.result);
   const diff = computation.result - stated.value;
   const relDiff = computation.result === 0 ? null : Math.abs(diff) / Math.abs(computation.result);
   const fmtS = isRank ? `plats ${stated.value}` : stated === stated0 ? formatStatedSv(stated, 2) : formatSv(stated.value, stated.unit, 2);
@@ -296,7 +326,9 @@ export function compare(claim: Claim, q: StatQuery, ds: JsonStat, computation: C
   if (revisionPossible && verdict !== "stämmer") notes.push(`Tabellen uppdaterades ${computation.tableUpdated.slice(0, 10)}, efter anförandet (${speechDate}); en revidering kan förklara skillnaden.`);
 
   const head =
-    verdict === "stämmer"
+    verdict === "stämmer" && band
+      ? `${src}: ${fmtC}; talaren: ${fmtS}. Ett bråk är en avrundning: ${formatSv(computation.result, "procent", 2)} ligger närmare ${stated0.text.trim()} än något annat vanligt bråk (${formatSv(band[0], "procent", 1)} till ${formatSv(band[1], "procent", 1)}).`
+      : verdict === "stämmer"
       ? `${src}: ${fmtC}; talaren: ${fmtS}. Inom felmarginalen (±${formatSv(strict, stated.unit, 3)}).`
       : verdict === "stämmer_ungefär"
         ? `${src}: ${fmtC}; talaren: ${fmtS}. Utanför felmarginalen (±${formatSv(strict, stated.unit, 3)}) men inom ±${formatSv(loose, stated.unit, 3)}.`
@@ -312,5 +344,56 @@ export function compare(claim: Claim, q: StatQuery, ds: JsonStat, computation: C
     alternatives,
     sensitivity: sens,
     explanationSv: [head, ...notes].join(" "),
+  };
+}
+
+/** A change within this share of the starting value reads as "about the same", not up or down. */
+export const FLAT_RELATIVE = 0.01;
+
+/**
+ * A comparison without a figure ("statsskulden var högre då än nu"): the same cell at two periods,
+ * judged on direction only. Same direction is "stämmer"; within FLAT_RELATIVE of the start it is
+ * "stämmer ungefär" (about unchanged); the other way is "stämmer inte" (fel_riktning), which goes
+ * to the second check like any error.
+ */
+export function compareDirection(claim: Claim, q: StatQuery, ds: JsonStat, computation: Computation, probes: Probes, speechDate: string): Comparison {
+  const src = computation.sourceShort || "Källan";
+  const revisionPossible = computation.tableUpdated.slice(0, 10) > speechDate;
+  const base = { errorType: null, diff: 0, relDiff: null, tolerance: 0, looseTolerance: 0, revisionPossible, alternatives: [], sensitivity: null };
+  if (!claim.direction || computation.cells.length !== 2 || computation.cells.some((c) => c.value === null || !Number.isFinite(c.value))) {
+    return { ...base, verdict: "ej_kontrollerbar", explanationSv: "Jämförelsen kunde inte göras: riktningen eller de två värdena saknas." };
+  }
+  // The cells come as the planner's [from, to]; order them by period so "up" means later is higher.
+  const time = q.selection.find((s) => s.valueCodes.length === 2 && s.valueCodes.every((c) => /^\d{4}/.test(c)));
+  let [a, b] = computation.cells;
+  let [fromCode, toCode] = time ? time.valueCodes : ["", ""];
+  if (time && fromCode > toCode) {
+    [a, b] = [b, a];
+    [fromCode, toCode] = [toCode, fromCode];
+  }
+  const { unit, scale } = inferUnit(ds, b);
+  const va = a.value! * scale;
+  const vb = b.value! * scale;
+  const rel = va === 0 ? (vb === 0 ? 0 : Infinity) : Math.abs(vb - va) / Math.abs(va);
+  const went = rel <= FLAT_RELATIVE ? "flat" : vb > va ? "upp" : "ned";
+  const verdict: Verdict = went === claim.direction ? "stämmer" : went === "flat" ? "stämmer_ungefär" : "stämmer_inte";
+  const pct = Number.isFinite(rel) ? ` (${formatSv(rel * 100, "procent", 1)})` : "";
+  const wentSv = went === "flat" ? `i stort sett oförändrat${pct}` : went === "upp" ? `en ökning${pct}` : `en minskning${pct}`;
+  const saidSv = claim.direction === "upp" ? "att det har ökat" : "att det har minskat";
+  const notes: string[] = [];
+  const sens = sensitivity(q, ds, probes);
+  if (sens) {
+    const flips = sens.filter((s) => Math.sign(s.result) !== Math.sign(vb - va) && s.result !== 0).length;
+    if (flips >= sens.length / 3) notes.push(`Riktningen beror på valt startår: ${flips} av ${sens.length} närliggande startperioder ger motsatt riktning.`);
+  }
+  if (revisionPossible && verdict !== "stämmer") notes.push(`Tabellen uppdaterades ${computation.tableUpdated.slice(0, 10)}, efter uttalandet (${speechDate}); en revidering kan förklara skillnaden.`);
+  return {
+    ...base,
+    verdict,
+    errorType: verdict === "stämmer_inte" ? "fel_riktning" : null,
+    diff: vb - va,
+    relDiff: Number.isFinite(rel) ? rel : null,
+    sensitivity: sens,
+    explanationSv: [`${src}: ${formatSv(va, unit, 2)} ${fromCode ? `(${fromCode}) ` : ""}och ${formatSv(vb, unit, 2)}${toCode ? ` (${toCode})` : ""}, ${wentSv}. Talaren säger ${saidSv} ("${claim.numberText}").`, ...notes].join(" "),
   };
 }

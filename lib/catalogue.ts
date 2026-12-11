@@ -264,10 +264,18 @@ export interface SearchOptions {
   timeUnit?: string;
   /** The claim's year; tables that stop before it are down-weighted. */
   year?: number;
+  /** For a change or comparison, the earlier period's year; tables that start after it can't hold it. */
+  fromYear?: number;
   /** Only these subject codes (e.g. ["AM", "BE", "PR"]). */
   subjects?: string[];
   /** Only these sources (ids from sources.ts); default all. */
   sources?: string[];
+  /**
+   * Whether the claim is about a municipality, region or county, which lets Kolada lead. Give it
+   * from who the figure covers: search terms in SCB's words ("folkmängd efter region") would
+   * otherwise make a national claim look local. Default: judged from the query.
+   */
+  local?: boolean;
   limit?: number;
 }
 
@@ -281,7 +289,7 @@ export function searchTables(query: string, opts: SearchOptions = {}): Candidate
   const N = docs.length;
   const qTokens = [...new Set(tokenize(query, true))];
   const byId = new Map(loadCatalogue().tables.map((t) => [t.id, t]));
-  const local = isLocal(query);
+  const local = opts.local ?? isLocal(query);
   // Kolada repeats many national figures; it leads only when the claim is about a municipality or region.
   const sourceWeight = (t: TableSummary) => (t.source === "scb" ? 1 : t.source === "kolada" ? (local ? 1.2 : 0.5) : 0.9);
   const scored: CandidateTable[] = [];
@@ -334,6 +342,10 @@ function boost(t: TableSummary, opts: SearchOptions, query: string): number {
     if (Number.isFinite(last) && last < opts.year) m *= last < opts.year - 2 ? 0.3 : 0.7;
     const first = Number(t.firstPeriod.slice(0, 4));
     if (Number.isFinite(first) && first > opts.year) m *= 0.3;
+  }
+  if (opts.fromYear && t.firstPeriod) {
+    const first = Number(t.firstPeriod.slice(0, 4));
+    if (Number.isFinite(first) && first > opts.fromYear) m *= 0.3;
   }
   if (opts.timeUnit) {
     if (t.timeUnit === opts.timeUnit) m *= 1.3;

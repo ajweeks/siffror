@@ -101,6 +101,21 @@ export function ContestTag({ contest }: { contest?: Contest }) {
   );
 }
 
+/** The opposite statement from another speaker in the same debate; both were checked together. */
+export function CounterpartNote({ ev }: { ev: Evidence }) {
+  const o = ev.counterpart;
+  if (!o) return null;
+  const quote = o.quote.length > 160 ? `${o.quote.slice(0, 157).trimEnd()}…` : o.quote;
+  return (
+    <p className="sfc__counter">
+      {o.speaker} ({o.party}) säger emot i samma debatt: ”{quote}” Båda kontrollerades mot samma källor.{" "}
+      <Link href={`/claims?claim=${o.claimId}`} onClick={(e) => e.stopPropagation()}>
+        Den bedömningen
+      </Link>
+    </p>
+  );
+}
+
 /** What was said, by kind: a figure, a statement of fact, or a rhetorical move. */
 function Said({ claim, stated }: { claim: Evidence["claim"]; stated: string }) {
   if (claim.kind === "retorik" && claim.rhetoric) {
@@ -177,6 +192,7 @@ export function CompactClaimCard({ ev, active, label, contest, onSelect }: { ev:
           ))}
       </div>
       {explanation && <p className="sfc__expl">{firstSentence(explanation)}</p>}
+      <CounterpartNote ev={ev} />
       {(ev.stage === "done" || ev.stage === "error") && (
         <div className="sfc__actions">
           <Link href={`/claims?claim=${c.claimId}`} onClick={stop}>
@@ -336,6 +352,7 @@ export function ClaimCard({
         )}
       </dl>
       {explanation && <p className="sfc__expl">{explanation}</p>}
+      <CounterpartNote ev={ev} />
       {ev.error && !ev.reasonSv && <p className="sfc__expl warn">{ev.error}</p>}
 
       {active && (

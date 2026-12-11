@@ -3,7 +3,7 @@
 
 import { z } from "zod";
 import type { Llm } from "litmus/lib/llm";
-import { getTable, metadataFor, searchTables, tokenize } from "./catalogue";
+import { getTable, isLocal, metadataFor, searchTables, tokenize } from "./catalogue";
 import { sourceShort } from "./stats";
 import { addLlmUsage, NO_LLM_USAGE, structured, type LlmUsage } from "./llm";
 import { PLAN_SYSTEM, planUser } from "./prompts";
@@ -37,10 +37,16 @@ export type Plan = z.infer<typeof PlanSchema>;
 const MONTHS = /januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december/i;
 
 /** The granularity and year a claim's period implies, for ranking tables. */
-export function periodHints(claim: Claim, speechDate: string): { timeUnit?: string; year?: number } {
+export function periodHints(claim: Claim, speechDate: string): { timeUnit?: string; year?: number; fromYear?: number } {
   const p = `${claim.periodSv} ${claim.comparisonPeriodSv}`;
   const yearM = claim.periodSv.match(/(19|20)\d\d/);
   const year = yearM ? Number(yearM[0]) : Number(speechDate.slice(0, 4));
+  const fromM = claim.comparisonPeriodSv.match(/(19|20)\d\d/);
+  const from = fromM ? { fromYear: Number(fromM[0]) } : {};
+  return { ...hintsFor(p, claim, year), ...from };
+}
+
+function hintsFor(p: string, claim: Claim, year: number): { timeUnit?: string; year?: number } {
   if (/\d{4}M\d{2}/.test(p) || MONTHS.test(p) || /månad/i.test(p)) return { timeUnit: "Monthly", year };
   if (/\d{4}K[1-4]/.test(p) || /kvartal/i.test(p)) return { timeUnit: "Quarterly", year };
   if (/^\s*(19|20)\d\d\s*$/.test(claim.periodSv)) return { timeUnit: "Annual", year };
@@ -50,7 +56,7 @@ export function periodHints(claim: Claim, speechDate: string): { timeUnit?: stri
 /** Candidate tables for a claim, from its search terms and wording. */
 export function retrieve(claim: Claim, speechDate: string, extraTerms: string[] = [], limit = 10, sources?: string[]): CandidateTable[] {
   const query = [...claim.searchTermsSv, ...extraTerms, claim.quantitySv, claim.populationSv].join(" ");
-  return searchTables(query, { ...periodHints(claim, speechDate), limit, sources });
+  return searchTables(query, { ...periodHints(claim, speechDate), limit, sources, local: isLocal(claim.populationSv) });
 }
 
 /** Metadata for a table as a compact text block the planner can read. Large value lists are trimmed to what matches the claim. */

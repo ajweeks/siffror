@@ -7,7 +7,7 @@ import { verifyText } from "litmus/lib/factcheck";
 import type { PromptSet } from "litmus/lib/prompts";
 import { judge, toComputedUnit } from "./compare";
 import { formatStatedSv, formatSv, parseSwedishNumber } from "./numbers";
-import type { Claim, ClaimKind, Speech, StatedValue, Verdict, WebCheck } from "./types";
+import type { Claim, ClaimKind, Counterpart, Speech, StatedValue, Verdict, WebCheck } from "./types";
 
 const VERDICT_MAP: Record<string, Verdict> = {
   supported: "stämmer",
@@ -18,13 +18,13 @@ const VERDICT_MAP: Record<string, Verdict> = {
 };
 
 /** Swedish prompts for litmus's verifier, restricted to official sources. */
-export function webPrompts(domains: string[], kind: ClaimKind = "statistik"): Partial<PromptSet> {
+export function webPrompts(domains: string[], kind: ClaimKind = "statistik", counterpart?: Counterpart): Partial<PromptSet> {
   const list = domains.join(", ");
   const intro =
     kind === "påstående"
       ? `Du kontrollerar ett faktapåstående utan siffror ur ett svenskt politiskt uttalande (ett anförande, en debatt, en debattartikel eller ett inlägg).
 
-Sök bara på dessa betrodda webbplatser: ${list}. Föredra primärkällor: riksdagens beslut, voteringar och dokument, lagtext, regeringens propositioner och myndigheternas egna sidor. Använd inte ditt minne för domen: hittar sökningen inget användbart är domen "unverifiable". Bedöm påståendet som det var vid uttalandets datum; något som ändrats senare gör det inte fel. Att något inte hittas betyder inte att det är fel: då är domen "unverifiable". Ett påstående om vad ett parti tycker eller vill är bara kontrollerbart mot vad partiet faktiskt har röstat för, föreslagit eller skrivit.`
+Sök bara på dessa betrodda webbplatser: ${list}. Föredra primärkällor: riksdagens beslut, voteringar och dokument, lagtext, regeringens propositioner och myndigheternas egna sidor. Använd inte ditt minne för domen: hittar sökningen inget användbart är domen "unverifiable". Bedöm påståendet som det var vid uttalandets datum; något som ändrats senare gör det inte fel. Att något inte hittas betyder inte att det är fel: då är domen "unverifiable". Ett påstående om vad ett parti tycker eller vill är bara kontrollerbart mot vad partiet faktiskt har röstat för, föreslagit eller skrivit. Består påståendet av flera led ("X infördes, och sedan avreglerades Y") är domen "supported" bara om källorna stöder varje led; kan ett led inte kontrolleras är domen "unverifiable", och summary säger vilket led som saknar stöd.`
       : kind === "förslag"
       ? `Du kontrollerar ett påstående ur ett svenskt politiskt uttalande om vad ett parti eller regeringen föreslår eller har beslutat, mot förslagsställarens egna dokument på webben.
 
@@ -59,7 +59,12 @@ ${
 - "volatility": "stable", "slow" eller "fast".
 - "confidence": din sannolikhet (0–1) att domen är rätt.
 - "sources": högst 3 källor du faktiskt använde, med exakt webbadress från sökresultaten, titel, ett citat på högst en mening kopierat tecken för tecken ur källtexten i sökresultaten, och om den stöder, motsäger eller bara ger sammanhang. Hitta aldrig på adresser.`,
-    verifierUser: (claim, quote, context) => `<claim>\n${claim}\n</claim>\n\n<original_wording>\n${quote}\n</original_wording>\n\n<conversation_context>\n${context}\n</conversation_context>\n\nGranska påståendet.`,
+    verifierUser: (claim, quote, context) =>
+      `<claim>\n${claim}\n</claim>\n\n<original_wording>\n${quote}\n</original_wording>\n\n<conversation_context>\n${context}\n</conversation_context>\n\n${
+        counterpart
+          ? `<motpart>\n${counterpart.speaker} (${counterpart.party}) säger i samma debatt: "${counterpart.quote}"\nDet de är oense om: ${counterpart.pointSv}\n</motpart>\n\nBåda påståendena kontrolleras mot samma underlag. Sök efter de källor båda sidor kan stödja sig på (till exempel både regeringens förslag i riksdagen och ett partis egna beslut och program), och bedöm påståendet i <claim> mot allt du hittar. Talar de om olika saker, så att båda kan stämma i var sin mening, säg i summary i vilken mening påståendet i <claim> stämmer. Bedöm bara påståendet i <claim>.\n\n`
+          : ""
+      }Granska påståendet.`,
     verdictRecordSystem: `Du omvandlar en granskares anteckningar till ett strukturerat domslut. Kopiera dom, importance, volatility, confidence, summary, correction och källor från anteckningarna utan att ändra dem. Saknas ett fält: "unverifiable", "minor", "slow", 0.5, tom sträng respektive inga källor. Källor: bara adresser ur <retrieved_urls>.`,
   };
 }
@@ -195,11 +200,11 @@ export function settleWebVerdict(
   return { verdict, summarySv, sources, figure };
 }
 
-export async function webCheck(llm: Llm, model: string, claim: Claim, speech: Speech, domains: string[], kind: ClaimKind = "statistik"): Promise<{ web: WebCheck; cost: { inputTokens: number; outputTokens: number; costUsd: number } }> {
+export async function webCheck(llm: Llm, model: string, claim: Claim, speech: Speech, domains: string[], kind: ClaimKind = "statistik", counterpart?: Counterpart): Promise<{ web: WebCheck; cost: { inputTokens: number; outputTokens: number; costUsd: number } }> {
   const found = await verifyText({
     llm,
     model,
-    prompts: webPrompts(domains, kind),
+    prompts: webPrompts(domains, kind, counterpart),
     claim: claimSentence(claim),
     quote: claim.quote,
     context: `${speech.source ? "Text" : "Anförande"} av ${speech.speaker} (${speech.party}) den ${speech.date}, "${speech.heading}". Påståendet: "${claim.quote}".`,

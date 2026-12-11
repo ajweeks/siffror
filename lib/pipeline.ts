@@ -3,7 +3,7 @@
 
 import type { Llm } from "litmus/lib/llm";
 import { describeError } from "litmus/lib/llm";
-import { compare } from "./compare";
+import { compare, compareDirection } from "./compare";
 import { ComputeError, runQuery } from "./compute";
 import { extractClaims } from "./extract";
 import { extractStatements } from "./statements";
@@ -12,7 +12,7 @@ import { planQuery } from "./plan";
 import { checkProposal } from "./proposals";
 import { replyContext } from "./riksdag";
 import { DEFAULT_SOURCE_SETTINGS, figureDomains, PARTY_SITES, type SourceSettings } from "./sources";
-import type { Claim, Evidence, SiffrorEvent, Speech, Verdict } from "./types";
+import type { Claim, Counterpart, Evidence, SiffrorEvent, Speech, Verdict } from "./types";
 import { applyReview, DEFAULT_REVIEWER, NEEDS_REVIEW, reviewEvidence } from "./review";
 import { PIPELINE_VERSION } from "./version";
 import { webCheck } from "./webcheck";
@@ -37,6 +37,11 @@ export interface PipelineOptions {
    * Default: for a replik, the speech before it in the debate.
    */
   context?: string;
+  /**
+   * The statement this one contradicts, from another speaker in the same debate: the web check
+   * then looks for both sides' sources (lib/contradictions.ts).
+   */
+  counterpart?: Counterpart;
 }
 
 /** Which verdict an ineligible claim gets from the extractor's notes. */
@@ -125,7 +130,7 @@ async function checkProposalClaim(ev: Evidence, speech: Speech, opts: PipelineOp
   const domains = proposalDomains(claim, sources);
   if (!domains.length) return;
   try {
-    const { web, cost } = await webCheck(opts.llm, opts.plannerModel, claim, speech, domains, "förslag");
+    const { web, cost } = await webCheck(opts.llm, opts.plannerModel, claim, speech, domains, "förslag", opts.counterpart);
     ev.cost = addLlmUsage(ev.cost, cost);
     ev.web = web;
     if (web.verdict !== "ej_kontrollerbar") {
@@ -146,7 +151,7 @@ async function checkStatement(ev: Evidence, speech: Speech, opts: PipelineOption
   if (!sources.webFallback || !sources.webDomains.length) return;
   stage("fetching");
   try {
-    const { web, cost } = await webCheck(opts.llm, opts.plannerModel, ev.claim, speech, sources.webDomains, "påstående");
+    const { web, cost } = await webCheck(opts.llm, opts.plannerModel, ev.claim, speech, sources.webDomains, "påstående", opts.counterpart);
     ev.cost = addLlmUsage(ev.cost, cost);
     ev.web = web;
     ev.reasonSv = web.summarySv;
@@ -159,10 +164,47 @@ async function checkStatement(ev: Evidence, speech: Speech, opts: PipelineOption
   }
 }
 
+/**
+ * Two periods compared without a figure ("statsskulden var högre då än nu"): the planner finds the
+ * figure as a change from the earlier period to the later, and code judges the direction only.
+ */
+async function checkComparison(ev: Evidence, claim: Claim, speech: Speech, opts: PipelineOptions, stage: (s: Evidence["stage"]) => void) {
+  const unknown = (p: string) => !p || /^okänd/i.test(p);
+  if (!claim.direction) {
+    ev.verdict = "ej_kontrollerbar";
+    ev.reasonSv = "Påståendet jämför två tidpunkter, men det framgår inte åt vilket håll.";
+    return;
+  }
+  if (unknown(claim.comparisonPeriodSv)) {
+    ev.verdict = "ej_kontrollerbar";
+    ev.reasonSv = "Påståendet jämför med en tidigare tidpunkt som inte framgår.";
+    return;
+  }
+  const asChange: Claim = { ...claim, claimType: "absolute_change", periodSv: unknown(claim.periodSv) ? "senaste" : claim.periodSv };
+  stage("planning");
+  const sources = opts.sources ?? DEFAULT_SOURCE_SETTINGS;
+  const plan = await planQuery(opts.llm, asChange, speech, { model: opts.plannerModel, sources: sources.structured });
+  ev.cost = addLlmUsage(ev.cost, plan.usage);
+  ev.candidates = plan.candidates.slice(0, 10);
+  if (!plan.query || !plan.metadata || !["absolute_change", "percent_change", "percentage_point_change"].includes(plan.query.operation)) {
+    ev.verdict = plan.decision === "annan_källa" ? "annan_källa" : "ej_kontrollerbar";
+    ev.reasonSv = plan.query ? "Ingen jämförelse mellan två perioder kunde göras i tabellen." : plan.reasoningSv;
+    return;
+  }
+  ev.query = plan.query;
+  stage("fetching");
+  const { computation, probes } = await runQuery(plan.query, plan.metadata);
+  ev.computation = computation;
+  ev.comparison = compareDirection(claim, plan.query, plan.metadata, computation, probes, speech.date);
+  ev.verdict = ev.comparison.verdict;
+  ev.basis = ev.verdict === "ej_kontrollerbar" ? "ingen" : "beräknad";
+}
+
 /** Run the evidence chain for one extracted claim. Never throws: failures land in `error`. */
 export async function checkClaim(claim: Claim, speech: Speech, opts: PipelineOptions, onStage?: (e: Evidence) => void): Promise<Evidence> {
   const started = Date.now();
   const ev = empty(claim);
+  if (opts.counterpart) ev.counterpart = opts.counterpart;
   const stage = (s: Evidence["stage"]) => {
     ev.stage = s;
     ev.ms = Date.now() - started;
@@ -194,6 +236,12 @@ export async function checkClaim(claim: Claim, speech: Speech, opts: PipelineOpt
     }
     if (!claim.eligible) {
       Object.assign(ev, ineligibleVerdict(claim));
+      stage("done");
+      return ev;
+    }
+    if (claim.claimType === "comparison") {
+      await checkComparison(ev, claim, speech, opts, stage);
+      await reviewed();
       stage("done");
       return ev;
     }
