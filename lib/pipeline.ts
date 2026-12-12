@@ -3,7 +3,10 @@
 
 import type { Llm } from "litmus/lib/llm";
 import { describeError } from "litmus/lib/llm";
-import { compare, compareDirection } from "./compare";
+import { compare, compareDirection, judge, toComputedUnit } from "./compare";
+import { koladaTitle, metadataFor, variantTables } from "./catalogue";
+import { formatSv } from "./numbers";
+import { parseTableId } from "./stats";
 import { ComputeError, runQuery } from "./compute";
 import { extractClaims } from "./extract";
 import { extractStatements } from "./statements";
@@ -12,7 +15,7 @@ import { planQuery } from "./plan";
 import { checkProposal } from "./proposals";
 import { replyContext } from "./riksdag";
 import { DEFAULT_SOURCE_SETTINGS, figureDomains, PARTY_SITES, type SourceSettings } from "./sources";
-import type { Claim, Counterpart, Evidence, SiffrorEvent, Speech, Verdict } from "./types";
+import type { Claim, Comparison, Counterpart, Evidence, SiffrorEvent, Speech, StatQuery, Unit, Verdict } from "./types";
 import { applyReview, DEFAULT_REVIEWER, NEEDS_REVIEW, reviewEvidence } from "./review";
 import { PIPELINE_VERSION } from "./version";
 import { webCheck } from "./webcheck";
@@ -43,6 +46,10 @@ export interface PipelineOptions {
    */
   counterpart?: Counterpart;
 }
+
+/** A period the speaker didn't give. */
+const unknownPeriod = (p: string) => !p || /^okänd/i.test(p);
+const CHANGE_OPERATIONS = ["absolute_change", "percent_change", "percentage_point_change"];
 
 /** Which verdict an ineligible claim gets from the extractor's notes. */
 function ineligibleVerdict(claim: Claim): { verdict: Verdict; reasonSv: string } {
@@ -169,24 +176,23 @@ async function checkStatement(ev: Evidence, speech: Speech, opts: PipelineOption
  * figure as a change from the earlier period to the later, and code judges the direction only.
  */
 async function checkComparison(ev: Evidence, claim: Claim, speech: Speech, opts: PipelineOptions, stage: (s: Evidence["stage"]) => void) {
-  const unknown = (p: string) => !p || /^okänd/i.test(p);
   if (!claim.direction) {
     ev.verdict = "ej_kontrollerbar";
     ev.reasonSv = "Påståendet jämför två tidpunkter, men det framgår inte åt vilket håll.";
     return;
   }
-  if (unknown(claim.comparisonPeriodSv)) {
+  if (unknownPeriod(claim.comparisonPeriodSv)) {
     ev.verdict = "ej_kontrollerbar";
     ev.reasonSv = "Påståendet jämför med en tidigare tidpunkt som inte framgår.";
     return;
   }
-  const asChange: Claim = { ...claim, claimType: "absolute_change", periodSv: unknown(claim.periodSv) ? "senaste" : claim.periodSv };
+  const asChange: Claim = { ...claim, claimType: "absolute_change", periodSv: unknownPeriod(claim.periodSv) ? "senaste" : claim.periodSv };
   stage("planning");
   const sources = opts.sources ?? DEFAULT_SOURCE_SETTINGS;
   const plan = await planQuery(opts.llm, asChange, speech, { model: opts.plannerModel, sources: sources.structured });
   ev.cost = addLlmUsage(ev.cost, plan.usage);
   ev.candidates = plan.candidates.slice(0, 10);
-  if (!plan.query || !plan.metadata || !["absolute_change", "percent_change", "percentage_point_change"].includes(plan.query.operation)) {
+  if (!plan.query || !plan.metadata || !CHANGE_OPERATIONS.includes(plan.query.operation)) {
     ev.verdict = plan.decision === "annan_källa" ? "annan_källa" : "ej_kontrollerbar";
     ev.reasonSv = plan.query ? "Ingen jämförelse mellan två perioder kunde göras i tabellen." : plan.reasoningSv;
     return;
@@ -198,6 +204,34 @@ async function checkComparison(ev: Evidence, claim: Claim, speech: Speech, opts:
   ev.comparison = compareDirection(claim, plan.query, plan.metadata, computation, probes, speech.date);
   ev.verdict = ev.comparison.verdict;
   ev.basis = ev.verdict === "ej_kontrollerbar" ? "ingen" : "beräknad";
+}
+
+/**
+ * A Kolada figure that misses may fit the same measure counted another way (pupils by home
+ * municipality rather than by the school's, municipal schools only). Each variant is fetched with the
+ * same cells; one that fits becomes an alternative, as another period or group in the same table
+ * would, so the second check sees it. The verdict itself is left to that check.
+ */
+async function koladaVariants(claim: Claim, q: StatQuery, comparison: Comparison) {
+  if (comparison.verdict !== "stämmer_inte" || !claim.stated || parseTableId(q.tableId).source !== "kolada") return;
+  let best: { label: string; value: number; unit: Unit; off: number } | null = null;
+  for (const v of variantTables(q.tableId)) {
+    try {
+      const code = parseTableId(v.id).table;
+      const vq: StatQuery = { ...q, tableId: v.id, selection: q.selection.map((s) => (s.variableCode === "ContentsCode" ? { ...s, valueCodes: [code] } : s)) };
+      const { computation } = await runQuery(vq, await metadataFor(v.id));
+      const stated = toComputedUnit(claim.stated, computation.resultUnit);
+      if (!stated || judge(stated, computation.result).verdict !== "stämmer") continue;
+      const off = Math.abs(computation.result - stated.value);
+      if (!best || off < best.off) best = { label: koladaTitle(v.label), value: computation.result, unit: computation.resultUnit, off };
+    } catch {
+      // A variant that can't be fetched is skipped; the verdict stands for the second check.
+    }
+  }
+  if (!best) return;
+  comparison.alternatives.unshift({ dimensionSv: "nyckeltal", label: best.label, value: best.value });
+  comparison.errorType = "fel_definition";
+  comparison.explanationSv += ` Siffran matchar i stället nyckeltalet "${best.label}" (${formatSv(best.value, best.unit, 2)}).`;
 }
 
 /** Run the evidence chain for one extracted claim. Never throws: failures land in `error`. */
@@ -260,12 +294,11 @@ export async function checkClaim(claim: Claim, speech: Speech, opts: PipelineOpt
       stage("done");
       return ev;
     }
-    const isChange = ["absolute_change", "percent_change", "percentage_point_change"].includes(claim.claimType);
-    const unknown = (p: string) => !p || /^okänd/i.test(p);
+    const isChange = CHANGE_OPERATIONS.includes(claim.claimType);
     // "2016–2025" in the period field of a change claim is really start and end.
     const span = claim.periodSv.match(/^\s*(\d{4}(?:[MK]\d{1,2})?)\s*[–-]\s*(\d{4}(?:[MK]\d{1,2})?)\s*$/);
-    if (isChange && unknown(claim.comparisonPeriodSv) && span) claim = { ...claim, comparisonPeriodSv: span[1], periodSv: span[2] };
-    if (isChange && unknown(claim.comparisonPeriodSv)) {
+    if (isChange && unknownPeriod(claim.comparisonPeriodSv) && span) claim = { ...claim, comparisonPeriodSv: span[1], periodSv: span[2] };
+    if (isChange && unknownPeriod(claim.comparisonPeriodSv)) {
       ev.verdict = "ej_kontrollerbar";
       ev.reasonSv = "Förändringens startperiod framgår inte av påståendet, så den kan inte räknas om.";
       await reviewed();
@@ -273,7 +306,7 @@ export async function checkClaim(claim: Claim, speech: Speech, opts: PipelineOpt
       return ev;
     }
     // A level with no stated period means "now": the latest figure available at the speech.
-    if (!isChange && unknown(claim.periodSv)) claim = { ...claim, periodSv: "senaste" };
+    if (!isChange && unknownPeriod(claim.periodSv)) claim = { ...claim, periodSv: "senaste" };
     stage("planning");
     const sources = opts.sources ?? DEFAULT_SOURCE_SETTINGS;
     const plan = await planQuery(opts.llm, claim, speech, { model: opts.plannerModel, sources: sources.structured });
@@ -292,6 +325,7 @@ export async function checkClaim(claim: Claim, speech: Speech, opts: PipelineOpt
     const { computation, probes } = await runQuery(plan.query, plan.metadata);
     ev.computation = computation;
     ev.comparison = compare(claim, plan.query, plan.metadata, computation, probes, speech.date);
+    await koladaVariants(claim, plan.query, ev.comparison);
     ev.verdict = ev.comparison.verdict;
     ev.basis = ev.verdict === "ej_kontrollerbar" ? "ingen" : "beräknad";
     if (ev.verdict === "ej_kontrollerbar") await tryWeb(ev, speech, opts);

@@ -48,7 +48,12 @@
 //     ("högre då än nu") are checked for direction between two periods (were "ej_kontrollerbar").
 //     Kolada leads table search only when the claim's population is local, not its search words.
 
-export const PIPELINE_VERSION = "8.0";
+// 8.1 a Kolada figure judged wrong is tried against the same measure counted another way (home
+//     municipality, the school's municipality, municipal or independent schools); a variant that
+//     fits becomes an alternative for the second check. Kolada's latest period is the year before
+//     its planned next release (was the planned release itself).
+
+export const PIPELINE_VERSION = "8.1";
 
 /**
  * The oldest major version still shown. Raise it after a major bump once the old verdicts have been

@@ -20,7 +20,8 @@ import { getSpeech, sampleSpeeches, searchSpeeches } from "../lib/riksdag";
 import type { Evidence, Speech, TextKind } from "../lib/types";
 import { ERROR_LABEL, TEXT_KINDS, VERDICT_LABEL } from "../lib/types";
 
-const RUNS_DIR = path.join(dataDir(), "runs");
+// Next to the database in use: a check against a copy (SIFFROR_DB_PATH) keeps its files with the copy.
+const RUNS_DIR = process.env.SIFFROR_DB_PATH ? path.join(path.dirname(path.resolve(process.env.SIFFROR_DB_PATH)), "runs") : path.join(dataDir(), "runs");
 export const DEFAULT_EXTRACTOR = "claude-sonnet-5-5";
 export const DEFAULT_PLANNER = "claude-opus-5-5";
 

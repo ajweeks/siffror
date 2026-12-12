@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { compare, compareDirection, findAlternatives, fractionBand, judge, sensitivity, toComputedUnit, tolerances } from "../lib/compare";
+import { compare, compareDirection, findAlternatives, fractionBand, judge, oppositeStarts, sensitivity, toComputedUnit, tolerances } from "../lib/compare";
 import { parseSwedishNumber } from "../lib/numbers";
 import type { Probes } from "../lib/compute";
 import { cellsOf } from "../lib/jsonstat";
@@ -314,5 +314,14 @@ describe("comparisons without a figure", () => {
   });
   it("can't judge without a direction", () => {
     assert.equal(compareDirection({ numberText: "annorlunda" } as never, query("2022", "2025"), META, comp("2022", "2025"), none, "2026-03-01").verdict, "ej_kontrollerbar");
+  });
+});
+
+describe("start periods that reverse the direction", () => {
+  it("count only when a third or more of them disagree", () => {
+    const sens = [{ result: 1 }, { result: -1 }, { result: -2 }, { result: 0 }];
+    assert.equal(oppositeStarts(sens, 1), 2);
+    assert.equal(oppositeStarts(sens, -1), null);
+    assert.equal(oppositeStarts(sens, 0), null);
   });
 });

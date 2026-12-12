@@ -192,7 +192,10 @@ export function spendSummary(opts: { excludeTexts?: boolean } = {}): SpendSummar
   };
 }
 
-/** Record what deleted runs cost, so the spending total survives clearing old verdicts. */
+/**
+ * Record spending no run holds, so the total stays whole: deleted runs, and model calls that changed
+ * no verdict (a contradiction search that found no pair). Pass runs: 0 for the latter.
+ */
 export function archiveSpend(note: string, s: { costUsd: number; runs: number; claims: number; firstRunAt: number | null }) {
   getDb()
     .prepare("INSERT INTO spend_archive (id, note, cost_usd, runs, claims, first_run_at, archived_at) VALUES (?, ?, ?, ?, ?, ?, ?)")

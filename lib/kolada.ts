@@ -4,7 +4,7 @@
 //   region (municipalities or regions, plus "0000" Riket), kon (T, and K/M when divided), tid (years).
 // A content dimension carries the KPI's title, which holds its unit ("andel (%)", "antal", "kr/inv").
 
-import { cachedCall, fullTableId, registerAdapter, type CachedResponse, type JsonStat, type SelectionIn, type SourceAdapter, type TableSummary } from "./stats";
+import { cachedCall, fullTableId, registerAdapter, type CachedResponse, type JsonStat, type SourceAdapter, type TableSummary } from "./stats";
 import fs from "node:fs";
 import path from "node:path";
 import { dataDir } from "./paths";
@@ -17,7 +17,9 @@ interface Kpi {
   is_divided_by_gender: boolean;
   municipality_type: "K" | "L" | "A";
   operating_area: string;
+  /** The next planned release, not the last one. */
   publication_date: string | null;
+  /** The period the next release will add, so the latest published is the year before. */
   publ_period: string | null;
 }
 interface Municipality {
@@ -57,6 +59,12 @@ async function kpi(source: StructuredSource, id: string, opts: { refresh?: boole
   return k;
 }
 
+/** The latest year with published data: the year before the one the next release will add. */
+export function latestPeriod(k: Pick<Kpi, "publ_period">): number | null {
+  const next = Number(k.publ_period);
+  return Number.isFinite(next) && next > 0 ? next - 1 : null;
+}
+
 /** "(-2024)" in a title marks a KPI that is no longer updated. */
 const discontinued = (title: string) => /\(-\d{4}\)/.test(title);
 
@@ -66,7 +74,7 @@ async function shape(source: StructuredSource, k: Kpi, opts: { refresh?: boolean
   const national = await cachedCall<Page<DataPoint>>(source.id, `${source.base}/data/kpi/${k.id}/municipality/0000?per_page=5000`, opts);
   let years = [...new Set(national.data.values.map((v) => v.period))].sort((a, b) => a - b);
   if (!years.length) {
-    const last = Number(k.publ_period) || new Date().getFullYear() - 1;
+    const last = latestPeriod(k) ?? new Date().getFullYear() - 1;
     years = Array.from({ length: 15 }, (_, i) => last - 14 + i);
   }
   const genders = k.is_divided_by_gender ? ["T", "K", "M"] : ["T"];
@@ -114,7 +122,7 @@ const adapter: SourceAdapter = {
         description: k.description,
         updated: "",
         firstPeriod: "",
-        lastPeriod: k.publ_period ?? "",
+        lastPeriod: String(latestPeriod(k) ?? ""),
         variableNames: ["kommun eller region", ...(k.is_divided_by_gender ? ["kön"] : []), "år"],
         subjectCode: "KOLADA",
         timeUnit: "Annual",

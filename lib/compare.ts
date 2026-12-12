@@ -115,14 +115,14 @@ export function judge(stated: StatedValue, computed: number): { verdict: Verdict
   }
   // A fraction widens the "stämmer" band to the nearest-fraction band ("nästan hälften" from about
   // 41,7 %, up to the fraction itself), never narrows it. Bounds ("över hälften") keep their rule.
-  const fb = ["över", "minst", "under", "högst"].includes(stated.modifier) ? null : fractionBand(stated);
+  const fb = ok || ["över", "minst", "under", "högst"].includes(stated.modifier) ? null : fractionBand(stated);
   if (fb) {
     let [lo, hi] = fb;
     if (stated.modifier === "nästan" || stated.modifier === "knappt") hi = s + strict / 5;
     if (stated.modifier === "drygt") lo = s - strict / 5;
-    if (!ok && within(lo, hi)) return { verdict: "stämmer", strict, loose, band: [lo, hi] };
+    if (within(lo, hi)) return { verdict: "stämmer", strict, loose, band: [lo, hi] };
     // "Stämmer ungefär" reaches the usual loose margin beyond the band.
-    if (!ok && within(lo - loose, hi + loose)) near = true;
+    if (within(lo - loose, hi + loose)) near = true;
   }
   return { verdict: ok ? "stämmer" : near ? "stämmer_ungefär" : "stämmer_inte", strict, loose };
 }
@@ -201,6 +201,16 @@ export function findAlternatives(stated: StatedValue, q: StatQuery, ds: JsonStat
 }
 
 /** The same change computed from other start periods near the chosen one. */
+/**
+ * How many of the nearby start periods give the opposite sign to `sign` (the chosen period's
+ * result): when a third or more do, the direction depends on the start chosen.
+ */
+export function oppositeStarts(sens: { result: number }[], sign: number): number | null {
+  if (sign === 0) return null;
+  const flips = sens.filter((s) => Math.sign(s.result) !== sign && s.result !== 0).length;
+  return flips >= sens.length / 3 ? flips : null;
+}
+
 export function sensitivity(q: StatQuery, ds: JsonStat, probes: Probes): Comparison["sensitivity"] {
   if (!probes.series || !["absolute_change", "percent_change", "percentage_point_change"].includes(q.operation)) return null;
   const timeDim = ds.role?.time?.[0] ?? "Tid";
@@ -320,8 +330,8 @@ export function compare(claim: Claim, q: StatQuery, ds: JsonStat, computation: C
   }
   if (sens && verdict !== "ej_kontrollerbar") {
     const sign = Math.sign(computation.result);
-    const flips = sens.filter((s) => Math.sign(s.result) !== sign && s.result !== 0).length;
-    if (sign !== 0 && flips >= sens.length / 3) notes.push(`Riktningen beror på valt startår: ${flips} av ${sens.length} närliggande startperioder ger motsatt tecken (möjlig vald_baslinje, kräver granskning).`);
+    const flips = oppositeStarts(sens, sign);
+    if (flips !== null) notes.push(`Riktningen beror på valt startår: ${flips} av ${sens.length} närliggande startperioder ger motsatt tecken (möjlig vald_baslinje, kräver granskning).`);
   }
   if (revisionPossible && verdict !== "stämmer") notes.push(`Tabellen uppdaterades ${computation.tableUpdated.slice(0, 10)}, efter anförandet (${speechDate}); en revidering kan förklara skillnaden.`);
 
@@ -382,9 +392,10 @@ export function compareDirection(claim: Claim, q: StatQuery, ds: JsonStat, compu
   const saidSv = claim.direction === "upp" ? "att det har ökat" : "att det har minskat";
   const notes: string[] = [];
   const sens = sensitivity(q, ds, probes);
-  if (sens) {
-    const flips = sens.filter((s) => Math.sign(s.result) !== Math.sign(vb - va) && s.result !== 0).length;
-    if (flips >= sens.length / 3) notes.push(`Riktningen beror på valt startår: ${flips} av ${sens.length} närliggande startperioder ger motsatt riktning.`);
+  // The probes follow the planner's order of periods, so they are read against its result's sign.
+  const flips = sens ? oppositeStarts(sens, Math.sign(computation.result)) : null;
+  if (sens && flips !== null) {
+    notes.push(`Riktningen beror på valt startår: ${flips} av ${sens.length} närliggande startperioder ger motsatt riktning.`);
   }
   if (revisionPossible && verdict !== "stämmer") notes.push(`Tabellen uppdaterades ${computation.tableUpdated.slice(0, 10)}, efter uttalandet (${speechDate}); en revidering kan förklara skillnaden.`);
   return {

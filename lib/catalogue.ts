@@ -74,6 +74,29 @@ export function getTable(id: string): TableSummary | undefined {
   return byId.get(`${source}:${table}`);
 }
 
+/** A Kolada table's title as a reader should see it: without "(Kolada N15424)" and doubled spaces. */
+export const koladaTitle = (label: string) => label.replace(/\s*\(Kolada \w+\)\s*$/, "").replace(/\s+/g, " ").trim();
+
+/**
+ * Kolada key figures that are the same measure counted another way: the title differs in one
+ * part after the first ("…yrkesprogram, hemkommun, andel (%)" against "…, lägeskommun, …" or
+ * "…, kommunala skolor, …"). The first part names the measure itself, so it must match.
+ */
+export function variantTables(id: string, limit = 4): TableSummary[] {
+  const t = getTable(id);
+  if (!t || t.source !== "kolada") return [];
+  const parts = (label: string) => koladaTitle(label).split(",").map((s) => s.trim().toLowerCase());
+  const mine = parts(t.label);
+  return loadCatalogue()
+    .tables.filter((o) => {
+      if (o.source !== "kolada" || o.id === t.id || o.discontinued) return false;
+      const theirs = parts(o.label);
+      if (theirs.length !== mine.length || theirs[0] !== mine[0]) return false;
+      return theirs.filter((p, i) => p !== mine[i]).length === 1;
+    })
+    .slice(0, limit);
+}
+
 /** Metadata for a table, versioned by the catalogue's `updated` stamp so refreshed tables refetch. */
 export async function metadataFor(id: string, opts: ScbOptions = {}): Promise<JsonStat> {
   loadAdapters();

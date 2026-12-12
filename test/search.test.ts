@@ -135,3 +135,14 @@ describe("local claims", () => {
     assert.ok(national.every((t) => t.source !== "kolada"), national.map((t) => t.id).join(" "));
   });
 });
+
+describe("Kolada variants", () => {
+  it("are the same measure counted another way, never another measure", async () => {
+    const { variantTables } = await import("../lib/catalogue");
+    const ids = variantTables("kolada:N15424", 10).map((t) => t.id);
+    assert.ok(ids.includes("kolada:N15428"), ids.join(" ")); // hemkommun for lägeskommun
+    assert.ok(ids.includes("kolada:N15436"), ids.join(" ")); // kommunala skolor
+    assert.ok(!ids.includes("kolada:N15421"), ids.join(" ")); // another programme
+    assert.deepEqual(variantTables("scb:TAB6387"), []);
+  });
+});

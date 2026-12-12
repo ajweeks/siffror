@@ -137,6 +137,8 @@ async function jointCheck(debateId: string, llm: Llm, models: { extractorModel: 
     }
   }
   let total = found.usage.costUsd;
+  // A search that changes nothing has no run to carry its cost.
+  if (!updated.size && found.usage.costUsd > 0) sdb.archiveSpend(`motsägelsesökning ${debateId}`, { costUsd: found.usage.costUsd, runs: 0, claims: 0, firstRunAt: started });
   let first = true;
   for (const t of turns) {
     if (!t.evidence.some((e) => updated.has(e.claim.claimId))) continue;
