@@ -12,6 +12,7 @@ import { missingKeyMessage } from "@/lib/keys";
 import { CompactClaimCard, type Contest } from "./ClaimCard";
 import { Nav } from "./Nav";
 import { Meta } from "./Meta";
+import { LinkIcon } from "./LinkIcon";
 
 interface Turn {
   speech: Speech;
@@ -84,7 +85,7 @@ export function DebatePage({ id, readOnly = false }: { id: string; readOnly?: bo
                 problems ? `${problems} med anmärkning` : null,
                 data.debate.url && (
                   <a key="u" href={data.debate.url} target="_blank" rel="noreferrer noopener">
-                    Inspelningen ↗
+                    Inspelningen<LinkIcon />
                   </a>
                 ),
               ]}

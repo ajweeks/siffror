@@ -27,8 +27,9 @@ export function inferUnit(ds: JsonStat, cell: Cell): UnitScale {
   // Coordinate labels first ("arbetslösa, 1 000-tal" / "arbetslöshetstal, procent"): the content
   // unit can be a mixed "tusental/procent" that only the labels resolve.
   const fromText = (text: string): UnitScale | null => {
-    if (/procentenhet/.test(text)) return { unit: "procentenheter", scale: 1, scbUnit };
-    if (/\bprocent\b|%|andel|\bgrad\b|tal, ?procent/.test(text)) return { unit: "procent", scale: 1, scbUnit };
+    // Eurostat labels its units in English ("Percentage of gross domestic product (GDP)").
+    if (/procentenhet|percentage point/.test(text)) return { unit: "procentenheter", scale: 1, scbUnit };
+    if (/\bprocent\b|%|andel|\bgrad\b|tal, ?procent|\bpercent(age)?\b|\bper cent\b/.test(text)) return { unit: "procent", scale: 1, scbUnit };
     if (/promille/.test(text)) return { unit: "promille", scale: 1, scbUnit };
     if (/mdkr|miljarder kr/.test(text)) return { unit: "kronor", scale: 1e9, scbUnit };
     if (/mnkr|mkr|miljoner kr|miljoner kronor/.test(text)) return { unit: "kronor", scale: 1e6, scbUnit };
@@ -46,7 +47,7 @@ export function inferUnit(ds: JsonStat, cell: Cell): UnitScale {
   const mixed = base.includes("/");
   const metricLabel = cell.coords[metric]?.label.toLowerCase() ?? "";
   const others = labels.filter((l) => l !== metricLabel);
-  const unitLike = (l: string) => /procent|\btal\b|-tal|tusental|kronor|\bkr\b|antal|miljon|miljard|promille/.test(l);
+  const unitLike = (l: string) => /procent|percent|\btal\b|-tal|tusental|kronor|\bkr\b|antal|miljon|miljard|promille/.test(l);
   return (
     (mixed ? null : fromText(base)) ??
     fromText(others.filter(unitLike).join(" | ")) ??

@@ -42,37 +42,37 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d1015;
-    --paper: #151920;
-    --side: #0a0c10;
-    --ink: #e9ecf1;
-    --text-2: #c3c9d3;
-    --muted: #8a93a1;
-    --faint: #5c6370;
-    --rule: #252b35;
-    --accent: #7b93ff;
-    --accent-soft: rgba(123, 147, 255, 0.12);
-    --on-accent: #0d1015;
+/* Dark theme: set on <html> before first paint by the script in app/layout.tsx (the reader's
+   saved choice, else the system setting) and switched by components/ThemeToggle.tsx. */
+:root[data-theme="dark"] {
+  --bg: #0d1015;
+  --paper: #151920;
+  --side: #0a0c10;
+  --ink: #e9ecf1;
+  --text-2: #c3c9d3;
+  --muted: #8a93a1;
+  --faint: #5c6370;
+  --rule: #252b35;
+  --accent: #7b93ff;
+  --accent-soft: rgba(123, 147, 255, 0.12);
+  --on-accent: #0d1015;
 
-    --red: #d98589;
-    --red-hl: rgba(217, 133, 137, 0.16);
-    --orange: #d29a6c;
-    --orange-hl: rgba(210, 154, 108, 0.15);
-    --yellow: #cdb36a;
-    --yellow-hl: rgba(205, 179, 106, 0.15);
-    --green: #7fb898;
-    --green-hl: rgba(127, 184, 152, 0.13);
-    --grey: #9aa1ad;
-    --grey-hl: rgba(154, 161, 173, 0.14);
+  --red: #d98589;
+  --red-hl: rgba(217, 133, 137, 0.16);
+  --orange: #d29a6c;
+  --orange-hl: rgba(210, 154, 108, 0.15);
+  --yellow: #cdb36a;
+  --yellow-hl: rgba(205, 179, 106, 0.15);
+  --green: #7fb898;
+  --green-hl: rgba(127, 184, 152, 0.13);
+  --grey: #9aa1ad;
+  --grey-hl: rgba(154, 161, 173, 0.14);
 
-    --nav-bg: #1a1f28;
-    --nav-fg: #e9ecf1;
-    --nav-fg-2: rgba(233, 236, 241, 0.68);
+  --nav-bg: #1a1f28;
+  --nav-fg: #e9ecf1;
+  --nav-fg-2: rgba(233, 236, 241, 0.68);
 
-    color-scheme: dark;
-  }
+  color-scheme: dark;
 }
 
 * {

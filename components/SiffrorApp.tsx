@@ -15,6 +15,7 @@ import { Nav } from "./Nav";
 import { SourceTag } from "./SourceTag";
 import { Meta } from "./Meta";
 import { VerdictCounts } from "./VerdictPill";
+import { LinkIcon } from "./LinkIcon";
 
 type Checked = { runId: string; createdAt: number; counts: Record<string, number> } | null;
 type SpeechSummary = Omit<Speech, "text"> & { chars: number; checked: Checked };
@@ -368,7 +369,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
               <span>
                 Ingen {PROVIDERS[missing[0]].label}-nyckel i den här webbläsaren. Klistra in en för att kunna köra kontroller; den sparas bara lokalt och skickas med varje kontroll. Nycklar från litmus syns inte här, eftersom siffror körs på en egen adress.{" "}
                 <a href={PROVIDERS[missing[0]].keysUrl} target="_blank" rel="noreferrer noopener">
-                  Skapa en nyckel ↗
+                  Skapa en nyckel<LinkIcon />
                 </a>
               </span>
               <div className="sf__row">
@@ -563,7 +564,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
                         speech.heading,
                         speech.url && (
                           <a key="u" href={speech.url} target="_blank" rel="noreferrer noopener">
-                            {speech.source ? "Originalet" : "Riksdagen"} ↗
+                            {speech.source ? "Originalet" : "Riksdagen"}<LinkIcon />
                           </a>
                         ),
                       ]}
@@ -585,7 +586,7 @@ export function SiffrorApp({ readOnly = false }: { readOnly?: boolean }) {
                       {" "}
                       och kan läsas i sin helhet i{" "}
                       <a href={speech.url} target="_blank" rel="noreferrer noopener">
-                        originalet ↗
+                        originalet<LinkIcon />
                       </a>
                     </>
                   ) : null}

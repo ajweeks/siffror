@@ -9,6 +9,8 @@ Source: [github.com/ajweeks/siffror](https://github.com/ajweeks/siffror).
 
 Built on [litmus](https://github.com/ajweeks/litmus).
 
+<img src="belagt-screenshot.webp" width="1000" alt="Belagt's text view: 'Frankrike 104,7 procent' marked in Oscar Sjöstedt's speech in the euro debate, with a card beside it giving the verdict Stämmer inte against Eurostat's 112,6 procent">
+
 ## How it works
 
 1. **Extract.** A model extracts each claim from the speech: figures, statements of fact without a number, proposals ("de vill skära ned 10 miljarder") and rhetorical moves. Code parses the number itself ("drygt 8 procent", "var femte", "1,2 miljoner").
@@ -25,6 +27,6 @@ Built on [litmus](https://github.com/ajweeks/litmus).
 - **Fakta:** a database of the figures that have been looked up.
 - **Open data:** the public record as a REST API (`/api/v1`), an MCP endpoint (`/api/mcp`) and `/llms.txt`.
 
-Every verdict shows which rule version (`PIPELINE_VERSION`, now 8.1) it was reached under. Verdicts reached under older rules are not shown until they are rechecked.
+Every verdict shows which rule version (`PIPELINE_VERSION`, now 8.2) it was reached under. Verdicts reached under older rules are not shown until they are rechecked.
 
 See [technical.md](technical.md) to run it yourself.

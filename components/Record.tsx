@@ -8,6 +8,7 @@ import type { RecordRow, Tally } from "@/lib/repository";
 import { MIN_CHECKED_FOR_RATES, personKey } from "@/lib/repository";
 import { TECHNIQUE_LABEL, TEXT_KIND_LABEL, VERDICT_LABEL } from "@/lib/types";
 import { Meta } from "./Meta";
+import { Rich } from "./Rich";
 
 /** Verdicts that say something: a source settled the statement, or a move was confirmed. Lists show these. */
 export const SETTLED: ReadonlySet<string> = new Set([
@@ -82,7 +83,7 @@ export function StatementRow({
       <Link className="rec__quote" href={textPath(c.speechId, c.claimId)}>
         ”{c.quote}”
       </Link>
-      {why && <p className="rec__why">{firstSentence(why)}</p>}
+      {why && <p className="rec__why"><Rich text={firstSentence(why)} /></p>}
     </li>
   );
 }

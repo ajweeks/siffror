@@ -3,11 +3,12 @@
 //   npm run recheck                   # list, with the cost of the stale runs as a guide
 //   npm run recheck -- --min 2        # treat everything below version 2 as stale
 //   ANTHROPIC_API_KEY=… npm run recheck -- --run [--limit 5]
+//   ANTHROPIC_API_KEY=… npm run recheck -- --claim <claim id>   # one claim, the text's others kept
 
 import * as sdb from "../lib/db";
 import { DEFAULT_MODELS } from "../lib/api";
 import { llmFromEnv } from "../lib/llm";
-import { checkSpeech } from "../lib/pipeline";
+import { checkClaim, checkSpeech } from "../lib/pipeline";
 import { getSpeech } from "../lib/riksdag";
 import { isStale, minValidVersion, PIPELINE_VERSION } from "../lib/version";
 
@@ -18,7 +19,32 @@ const flag = (name: string) => {
 
 const usd = (n: number) => "$" + n.toFixed(3);
 
+/**
+ * Check one claim again with the current rules, keeping its extracted wording. The result is saved
+ * as a new run of its text that carries the text's other claims over unchanged, since a page shows
+ * a text's newest run. The run's cost is the one claim's.
+ */
+async function recheckClaim(claimId: string) {
+  const old = sdb.latestEvidenceFor(claimId);
+  if (!old) throw new Error(`Inget påstående med id ${claimId}.`);
+  const speechId = old.claim.speechId;
+  const speech = speechId.startsWith("txt_") ? sdb.getText(speechId) : getSpeech(speechId);
+  if (!speech) throw new Error(`Texten ${speechId} finns inte längre.`);
+  const latest = sdb.latestRun(speechId);
+  const started = Date.now();
+  const ev = await checkClaim(old.claim, speech, { llm: llmFromEnv(), ...DEFAULT_MODELS });
+  const run = sdb.createRun({ speechId, extractorModel: DEFAULT_MODELS.extractorModel, plannerModel: DEFAULT_MODELS.plannerModel });
+  for (const e of latest?.evidence ?? []) if (e.claim.claimId !== claimId) sdb.saveEvidence(run.id, e);
+  sdb.saveEvidence(run.id, ev);
+  sdb.finishRun(run.id, ev.cost ?? { inputTokens: 0, outputTokens: 0, costUsd: 0 }, Date.now() - started);
+  console.log(`${speechId} ${claimId}: ${old.verdict ?? old.stage} (version ${old.version ?? 1}) blev ${ev.verdict ?? ev.stage} (version ${ev.version}), ${usd(ev.cost?.costUsd ?? 0)}`);
+  console.log(`  "${ev.claim.quote}": ${ev.comparison?.explanationSv ?? ev.reasonSv ?? ev.error ?? ""}`);
+  if (ev.review) console.log(`  Andra granskningen: ${ev.review.outcome} (var ${ev.review.originalVerdict}). ${ev.review.reasonSv}`);
+}
+
 async function main() {
+  const claimId = flag("--claim");
+  if (claimId) return recheckClaim(claimId);
   const min = Number(flag("--min")) || minValidVersion();
   const limit = Number(flag("--limit")) || Infinity;
   const run = process.argv.includes("--run");

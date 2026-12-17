@@ -53,7 +53,11 @@
 //     fits becomes an alternative for the second check. Kolada's latest period is the year before
 //     its planned next release (was the planned release itself).
 
-export const PIPELINE_VERSION = "8.1";
+// 8.2 Eurostat's English unit labels ("Percentage of gross domestic product (GDP)") read as procent
+//     (were "antal", so a percentage claim against a Eurostat table could not be compared and went to
+//     the web fallback)
+
+export const PIPELINE_VERSION = "8.2";
 
 /**
  * The oldest major version still shown. Raise it after a major bump once the old verdicts have been

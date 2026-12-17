@@ -13,6 +13,8 @@ import { FeedbackForm } from "./FeedbackForm";
 import { SourceTag } from "./SourceTag";
 import { VerdictPill } from "./VerdictPill";
 import { Meta } from "./Meta";
+import { Rich } from "./Rich";
+import { LinkIcon } from "./LinkIcon";
 
 export interface Label {
   claimId: string;
@@ -171,7 +173,7 @@ export function CompactClaimCard({ ev, active, label, contest, onSelect }: { ev:
           <span>
             {ev.computation!.sourceShort} <b>{computed}</b>{" "}
             <a href={sourceLinks(ev.computation!).data ?? sourceLinks(ev.computation!).table} target="_blank" rel="noreferrer noopener" onClick={stop} title={ev.computation!.tableLabel}>
-              {sourceLinks(ev.computation!).data ? `siffrorna hos ${ev.computation!.sourceShort} ↗` : "tabellen ↗"}
+              {sourceLinks(ev.computation!).data ? `siffrorna hos ${ev.computation!.sourceShort}` : "tabellen"}<LinkIcon />
             </a>
           </span>
         )}
@@ -179,7 +181,7 @@ export function CompactClaimCard({ ev, active, label, contest, onSelect }: { ev:
           <span>
             {ev.proposal.found.typeSv.toLowerCase()} <b>{formatSv(ev.proposal.found.value, ev.proposal.found.unit, 2)}</b>{" "}
             <a href={ev.proposal.found.url} target="_blank" rel="noreferrer noopener" onClick={stop} title={`${ev.proposal.found.title}: "${ev.proposal.found.quote}"`}>
-              dokumentet ↗
+              dokumentet<LinkIcon />
             </a>
           </span>
         )}
@@ -187,11 +189,11 @@ export function CompactClaimCard({ ev, active, label, contest, onSelect }: { ev:
           ev.web?.sources.slice(0, 2).map((s) => (
             <a key={s.url} href={quoteLink(s)} target="_blank" rel="noreferrer noopener" onClick={stop} className="src" title={s.quote || undefined}>
               {hostname(s.url)}
-              {s.page ? `, s. ${s.page}` : ""} ↗
+              {s.page ? `, s. ${s.page}` : ""}<LinkIcon />
             </a>
           ))}
       </div>
-      {explanation && <p className="sfc__expl">{firstSentence(explanation)}</p>}
+      {explanation && <p className="sfc__expl"><Rich text={firstSentence(explanation)} /></p>}
       <CounterpartNote ev={ev} />
       {(ev.stage === "done" || ev.stage === "error") && (
         <div className="sfc__actions">
@@ -320,7 +322,7 @@ export function ClaimCard({
             <dd>
               <b>{computed}</b>{" "}
               <a href={sourceLinks(ev.computation!).data ?? sourceLinks(ev.computation!).table} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>
-                {sourceLinks(ev.computation!).data ? `Visa siffrorna hos ${ev.computation!.sourceShort} ↗` : `Tabellen hos ${ev.computation!.sourceShort} ↗`}
+                {sourceLinks(ev.computation!).data ? `Visa siffrorna hos ${ev.computation!.sourceShort}` : `Tabellen hos ${ev.computation!.sourceShort}`}<LinkIcon />
               </a>
             </dd>
           </>
@@ -331,7 +333,7 @@ export function ClaimCard({
             <dd>
               <b>{formatSv(ev.proposal.found.value, ev.proposal.found.unit, 2)}</b>{" "}
               <a href={ev.proposal.found.url} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()}>
-                {ev.proposal.found.designation.split(",")[0]} ↗
+                {ev.proposal.found.designation.split(",")[0]}<LinkIcon />
               </a>
             </dd>
           </>
@@ -340,7 +342,7 @@ export function ClaimCard({
           <>
             <dt>Webben</dt>
             <dd>
-              {ev.web.correctionSv || ev.web.summarySv}{" "}
+              <Rich text={ev.web.correctionSv || ev.web.summarySv} />{" "}
               {ev.web.sources.map((s) => (
                 <a key={s.url} href={quoteLink(s)} target="_blank" rel="noreferrer noopener" onClick={(e) => e.stopPropagation()} className="src" title={s.quote || undefined}>
                   {hostname(s.url)}
@@ -351,7 +353,7 @@ export function ClaimCard({
           </>
         )}
       </dl>
-      {explanation && <p className="sfc__expl">{explanation}</p>}
+      {explanation && <p className="sfc__expl"><Rich text={explanation} /></p>}
       <CounterpartNote ev={ev} />
       {ev.error && !ev.reasonSv && <p className="sfc__expl warn">{ev.error}</p>}
 
@@ -370,11 +372,11 @@ export function ClaimCard({
               <p className="small sfc__links">
                 {sourceLinks(ev.computation).data && (
                   <a href={sourceLinks(ev.computation).data!} target="_blank" rel="noreferrer noopener">
-                    Visa exakt de siffror som användes ↗
+                    Visa exakt de siffror som användes<LinkIcon />
                   </a>
                 )}
                 <a href={sourceLinks(ev.computation).table} target="_blank" rel="noreferrer noopener">
-                  Öppna tabellen hos {ev.computation.sourceShort} ↗
+                  Öppna tabellen hos {ev.computation.sourceShort}<LinkIcon />
                 </a>
               </p>
               <h4>Beräkning</h4>
@@ -411,7 +413,7 @@ export function ClaimCard({
                 <>
                   <p className="small">
                     <a href={ev.proposal.found.url} target="_blank" rel="noreferrer noopener">
-                      {ev.proposal.found.typeSv} {ev.proposal.found.designation}: {ev.proposal.found.title} ↗
+                      {ev.proposal.found.typeSv} {ev.proposal.found.designation}: {ev.proposal.found.title}<LinkIcon />
                     </a>{" "}
                     <span className="muted">({ev.proposal.found.date})</span>
                   </p>
@@ -446,8 +448,8 @@ export function ClaimCard({
           {ev.web && (
             <>
               <h4>Webbkontroll ({ev.web.model}, {ev.web.searches} sökningar, säkerhet {Math.round(ev.web.confidence * 100)} %)</h4>
-              <p className="small">{ev.web.summarySv}</p>
-              {ev.web.correctionSv && <p className="small">Rättelse: {ev.web.correctionSv}</p>}
+              <p className="small"><Rich text={ev.web.summarySv} /></p>
+              {ev.web.correctionSv && <p className="small">Rättelse: <Rich text={ev.web.correctionSv} /></p>}
               <ul className="small sources">
                 {ev.web.sources.map((s) => (
                   <li key={s.url} className={`stance--${s.stance}`}>
@@ -471,13 +473,13 @@ export function ClaimCard({
               <h4>Andra granskning ({ev.review.model})</h4>
               <p className="small">
                 <b>{REVIEW_LABEL[ev.review.outcome]}</b>
-                {ev.review.outcome !== "bekräftad" && ev.verdict !== ev.review.originalVerdict && <>. Den automatiska bedömningen var {VERDICT_LABEL[ev.review.originalVerdict].toLowerCase()}</>}. {ev.review.reasonSv}
+                {ev.review.outcome !== "bekräftad" && ev.verdict !== ev.review.originalVerdict && <>. Den automatiska bedömningen var {VERDICT_LABEL[ev.review.originalVerdict].toLowerCase()}</>}. <Rich text={ev.review.reasonSv} />
               </p>
-              {ev.review.fairReadingSv && <p className="small">Rimligaste läsning: {ev.review.fairReadingSv}</p>}
+              {ev.review.fairReadingSv && <p className="small">Rimligaste läsning: <Rich text={ev.review.fairReadingSv} /></p>}
               {ev.review.objectionsSv.length > 0 && (
                 <ul className="small">
                   {ev.review.objectionsSv.map((o, i) => (
-                    <li key={i}>{o}</li>
+                    <li key={i}><Rich text={o} /></li>
                   ))}
                 </ul>
               )}

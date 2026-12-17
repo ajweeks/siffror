@@ -13,6 +13,7 @@ import { FeedbackForm } from "./FeedbackForm";
 import type { SpendSummary } from "@/lib/db";
 import { Nav } from "./Nav";
 import { SITE_NAME } from "@/lib/site";
+import { LinkIcon } from "./LinkIcon";
 
 
 export function AboutPage({ readOnly = false }: { readOnly?: boolean }) {
@@ -284,7 +285,7 @@ function ApiKeysSection({ models }: { models: ModelSettings }) {
             {problems[p] && <span className="small sf__key-error">{problems[p]}</span>}
             {!keys[p] && (
               <a className="small" href={PROVIDERS[p].keysUrl} target="_blank" rel="noreferrer noopener">
-                Skapa en nyckel ↗
+                Skapa en nyckel<LinkIcon />
               </a>
             )}
           </li>

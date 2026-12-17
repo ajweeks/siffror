@@ -255,6 +255,23 @@ describe("inferUnit", () => {
     const [cell] = cellsOf(DATA);
     assert.equal(inferUnit(META, cell).unit, "procent");
   });
+  it("reads Eurostat's English unit labels", () => {
+    const eu = (unitLabel: string): JsonStat => ({
+      ...META,
+      id: ["unit", "geo", "time"],
+      size: [1, 1, 1],
+      dimension: {
+        unit: { label: "Unit of measure", category: { index: { U: 0 }, label: { U: unitLabel } } },
+        geo: { label: "Geopolitical entity (reporting)", category: { index: { FR: 0 }, label: { FR: "France" } } },
+        time: { label: "Time", category: { index: { "2024": 0 }, label: { "2024": "2024" } } },
+      },
+      value: [112.6],
+    });
+    const unitOfLabel = (l: string) => inferUnit(eu(l), cellsOf(eu(l))[0]).unit;
+    // France's government debt (gov_10dd_edpt1) was read as a count, so no comparison could be made.
+    assert.equal(unitOfLabel("Percentage of gross domestic product (GDP)"), "procent");
+    assert.equal(unitOfLabel("Percentage points"), "procentenheter");
+  });
 });
 
 describe("fractions round to the nearest spoken fraction", () => {

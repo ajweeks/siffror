@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import type { Fact, PublicClaim } from "@/lib/repository";
 import { Nav } from "./Nav";
 import { Meta } from "./Meta";
+import { LinkIcon } from "./LinkIcon";
 
 const BASIS = { beräknad: "Beräknad ur officiell statistik", dokument: "Ur riksdagsdokument", webb: "Ordagrant citat från betrodd källa" } as const;
 
@@ -55,7 +56,7 @@ export function FactsPage({ readOnly = false }: { readOnly?: boolean }) {
                     <div>{f.basis === "webb" ? `”${f.statement}”` : f.statement}</div>
                     <div className="small">
                       <a href={f.source.url} target="_blank" rel="noreferrer noopener">
-                        {f.source.name}: {f.source.title} ↗
+                        {f.source.name}: {f.source.title}<LinkIcon />
                       </a>
                       {f.retrievedAt && <span className="muted">, hämtad {f.retrievedAt.slice(0, 10)}</span>}
                     </div>

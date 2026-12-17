@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SITE_NAME } from "@/lib/site";
 import { SearchBox } from "./SearchBox";
+import { ThemeToggle } from "./ThemeToggle";
 
 const LINKS = [
   { href: "/claims", label: "Påståenden" },
@@ -36,6 +37,7 @@ export function Nav({ readOnly = false }: { readOnly?: boolean }) {
           ))}
         </nav>
         {path !== "/" && path !== "/sok" && <SearchBox />}
+        <ThemeToggle />
       </header>
     </>
   );

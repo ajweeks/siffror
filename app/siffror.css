@@ -178,8 +178,8 @@
   flex-direction: column;
   gap: 10px;
   position: sticky;
-  top: 16px;
-  max-height: calc(100vh - 32px);
+  top: 64px;
+  max-height: calc(100vh - 80px);
   overflow: auto;
   padding-right: 4px;
 }
@@ -389,6 +389,10 @@
   min-height: calc(100vh - 48px);
 }
 .sf__nav {
+  /* Stays at the top of the window; the sticky side list and cards sit below its 48px. */
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 18px;
@@ -1150,4 +1154,51 @@ mark.hit {
 
 @media (prefers-reduced-motion: reduce) {
   .pill.is-pending { animation: none; }
+}
+
+/* External-link icon after a link's text (components/LinkIcon.tsx). */
+.link-icon {
+  display: inline-block;
+  vertical-align: -0.05em;
+  margin-left: 0.3em;
+  opacity: 0.7;
+}
+
+/* Scrolled-to marks, cards and anchors stop below the sticky top bar. */
+html {
+  scroll-padding-top: 56px;
+}
+
+/* Theme switch at the right end of the top bar: quiet until hovered. */
+.theme-toggle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--nav-fg-2);
+  cursor: pointer;
+}
+.sf__nav .search + .theme-toggle {
+  margin-left: 4px;
+}
+.theme-toggle:hover {
+  color: var(--nav-fg);
+  background: rgba(255, 255, 255, 0.08);
+}
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--nav-fg);
+  outline-offset: 2px;
+}
+.theme-toggle__sun,
+:root[data-theme="dark"] .theme-toggle__moon {
+  display: none;
+}
+:root[data-theme="dark"] .theme-toggle__sun {
+  display: block;
 }
