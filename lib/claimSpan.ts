@@ -1,7 +1,7 @@
 // Where a claim's number phrase sits. One sentence often holds several claims ("Över 70 procent av
 // svenska folket, och nio av tio lärare, ..."): the extractor makes one claim per number, each
 // quoting the whole sentence. To tell them apart, the speech view marks the number phrase and the
-// cards emphasise it. Shared by the server and the browser; no model, no I/O.
+// cards emphasize it. Shared by the server and the browser; no model, no I/O.
 
 import { locate } from "litmus/lib/text";
 import type { Claim } from "./types";

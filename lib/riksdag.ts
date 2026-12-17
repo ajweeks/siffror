@@ -114,12 +114,12 @@ export const withoutParty = (talare: string) => talare.replace(/\s*\([^)]*\)\s*$
 /** "Arbetsmarknads- och integrationsminister Johan Pehrson (L)" → "Johan Pehrson". */
 export function speakerName(talare: string): string {
   const noParty = talare.replace(/\s*\([^)]*\)\s*$/, "").trim();
-  // Ministers and the Speaker carry a title; the name is the last two or three capitalised words.
+  // Ministers and the Speaker carry a title; the name is the last two or three capitalized words.
   const words = noParty.split(" ");
   const cap = words.map((w) => /^[A-ZÅÄÖ][a-zåäöé'-]+$/.test(w) || /^(af|von|de|van|el|al)$/i.test(w));
   let start = words.length;
   while (start > 0 && cap[start - 1]) start--;
-  // Titles like "Statsminister" are capitalised too; drop a leading word that ends in "minister" or "talman(nen)".
+  // Titles like "Statsminister" are capitalized too; drop a leading word that ends in "minister" or "talman(nen)".
   const name = words.slice(start).filter((w) => !/minister$|talman(nen)?$|^statsrådet$/i.test(w));
   return name.join(" ") || noParty;
 }
@@ -217,7 +217,7 @@ export async function recentSpeeches(rm: string, have: Set<string>, opts: { max?
   return out;
 }
 
-/** Download and normalise one session into JSONL, with speeches newer than the bulk file. Returns the speeches. */
+/** Download and normalize one session into JSONL, with speeches newer than the bulk file. Returns the speeches. */
 export async function ingest(rm: string, opts: { refresh?: boolean; recent?: boolean } = {}): Promise<Speech[]> {
   const records = await downloadBulk(rm, opts).catch((err) => {
     // A session that just opened may have no bulk file yet; the list API still has its speeches.

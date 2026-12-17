@@ -121,7 +121,7 @@ describe("rules versions", () => {
 });
 
 describe("local claims", () => {
-  it("are recognised by word", async () => {
+  it("are recognized by word", async () => {
     const { isLocal } = await import("../lib/catalogue");
     assert.equal(isLocal("andel behöriga elever i kommunen"), true);
     assert.equal(isLocal("arbetslöshet 15-74 år i Sverige"), false);
@@ -142,7 +142,7 @@ describe("Kolada variants", () => {
     const ids = variantTables("kolada:N15424", 10).map((t) => t.id);
     assert.ok(ids.includes("kolada:N15428"), ids.join(" ")); // hemkommun for lägeskommun
     assert.ok(ids.includes("kolada:N15436"), ids.join(" ")); // kommunala skolor
-    assert.ok(!ids.includes("kolada:N15421"), ids.join(" ")); // another programme
+    assert.ok(!ids.includes("kolada:N15421"), ids.join(" ")); // another program
     assert.deepEqual(variantTables("scb:TAB6387"), []);
   });
 });

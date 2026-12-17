@@ -10,11 +10,11 @@ const pasted: Speech = {
 };
 
 describe("the checked text as its own source", () => {
-  it("recognises a pasted article republished under its headline", () => {
+  it("recognizes a pasted article republished under its headline", () => {
     assert.equal(isTextItself({ url: "https://www.regeringen.se/debattartiklar/2026/01/beslutet-vi-ger-varden-en-kompetensmiljard/", title: "x" }, pasted), true);
     assert.equal(isTextItself({ url: "https://www.socialstyrelsen.se/statistik/vard/", title: "Vården i siffror" }, pasted), false);
   });
-  it("recognises the protocol of the speech's own debate", () => {
+  it("recognizes the protocol of the speech's own debate", () => {
     const speech = { ...pasted, id: "HD09121-48", dokId: "HD09121", heading: "Arbetsmarknad" };
     assert.equal(isTextItself({ url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/protokoll/protokoll-2025-26-121_hd09121/", title: "Protokoll" }, speech), true);
     assert.equal(isTextItself({ url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/motion/x_hd091210/", title: "Motion" }, speech), false);

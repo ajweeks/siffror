@@ -1,4 +1,4 @@
-// Search results, grouped: people, texts, statements. Recognised filters are shown as chips; each
+// Search results, grouped: people, texts, statements. Recognized filters are shown as chips; each
 // chip links to the same search without it.
 
 import Link from "next/link";

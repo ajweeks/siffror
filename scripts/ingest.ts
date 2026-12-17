@@ -1,4 +1,4 @@
-// Download and normalise speeches: `npx tsx scripts/ingest.ts [2025/26] [--refresh]`
+// Download and normalize speeches: `npx tsx scripts/ingest.ts [2025/26] [--refresh]`
 // Without a session: every recent session (FIRST_SESSION to today's). Past sessions' bulk files
 // are downloaded once; the current session's is fetched again each time and topped up with the
 // speeches the bulk file doesn't hold yet (today's sitting, say), from Riksdagen's list API.

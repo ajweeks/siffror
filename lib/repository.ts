@@ -78,7 +78,7 @@ export const ERROR_VERDICTS: ReadonlySet<string> = new Set(["stämmer_inte", "vi
 /**
  * Least number of statements checked against a source before a party's or person's shares are
  * shown. Below it only the statements themselves are listed: a share of three is noise, and on a
- * page about named politicians noise reads as a judgement.
+ * page about named politicians noise reads as a judgment.
  */
 export const MIN_CHECKED_FOR_RATES = 5;
 

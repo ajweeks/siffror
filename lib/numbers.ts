@@ -59,7 +59,7 @@ const PART_RE = Object.keys(PART_NOUNS).join("|");
 /**
  * A share stated as a fraction, as a fraction of 1, and where in `text` the phrase starts (for
  * the qualifier before it). "var femte", "varje 5:e", "en av fem", "två femtedelar", "hälften",
- * "varannan", "tre fjärdedelar". `text` must already be normalised (normalizeSv).
+ * "varannan", "tre fjärdedelar". `text` must already be normalized (normalizeSv).
  */
 export function readFraction(text: string): { fraction: number; index: number } | null {
   let m = text.match(/\b(?:varannan|vartannat|hälften|halva)\b/);

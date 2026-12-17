@@ -101,7 +101,7 @@ export const isPublicSpeech = (s: Pick<Speech, "id" | "source">) => !s.id.starts
 
 /** A number as the speaker said it, parsed deterministically from the quoted phrase. */
 export interface StatedValue {
-  /** Normalised value in `unit` (so "1,2 miljoner" is 1200000 antal, "8,7 procent" is 8.7 procent). */
+  /** Normalized value in `unit` (so "1,2 miljoner" is 1200000 antal, "8,7 procent" is 8.7 procent). */
   value: number;
   unit: Unit;
   /** The decimal place the speaker stated to: 1 for "8,7", 0 for "9", -3 for "1 200 000" said as "1,2 miljoner", 5 for "en halv miljon" (= 1 significant figure at 1e5). */

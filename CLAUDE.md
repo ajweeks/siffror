@@ -19,7 +19,7 @@ Read `DECISIONS.md` first: it records why things are the way they are, and lists
 
 - The LLM never does arithmetic or decides tolerances; code does. Fractions use the nearest-spoken-fraction band (`fractionBand`), comparisons without a figure only the direction (`compareDirection`).
 - The server never holds API keys: the browser sends `x-key-<provider>` headers, and the CLI reads the environment.
-- User-facing text is Swedish. Don't show model, cost or timing in the speech view; that belongs in `/claims`.
+- Use Canadian English for English code comments, identifiers and documentation. User-facing text is Swedish. Don't show model, cost or timing in the speech view; that belongs in `/claims`.
 - In read-only mode, nothing may call a model, fetch a page, serve a text marked private (`isPublicSpeech`) or write, except the rate-limited feedback and request routes (`lib/feedback.ts`, `lib/requests.ts`). Add a guard to any new route that does.
 - The published site never shows a whole text other than a Riksdag speech or a post (`showsWhole`): only the sentences holding a checked statement. The open API and MCP read only `lib/repository.ts` with `publicOnly`.
 - No rhetorical move is shown without the second check either: `retorik` is in `NEEDS_REVIEW`, and anything short of "bekräftad" withdraws it.

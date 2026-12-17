@@ -103,7 +103,7 @@ export const isDebateId = (v: unknown): v is string => typeof v === "string" && 
 
 export interface DebateMeta {
   title: string;
-  /** The programme or broadcaster ("SVT Partiledardebatt", "Ekots lördagsintervju"). */
+  /** The program or broadcaster ("SVT Partiledardebatt", "Ekots lördagsintervju"). */
   outlet: string;
   date: string;
   /** Where the recording can be seen or heard. */

@@ -1,6 +1,6 @@
 // The web-search fallback: when no structured table covers a claim, litmus's verifier reads
 // trusted pages (and only those domains) with Swedish prompts. Its verdict is the model's
-// judgement of what it read, so it is labelled "webb", never "beräknad".
+// judgment of what it read, so it is labelled "webb", never "beräknad".
 
 import type { Llm } from "litmus/lib/llm";
 import { verifyText } from "litmus/lib/factcheck";

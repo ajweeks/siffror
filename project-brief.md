@@ -44,7 +44,7 @@ The sprint version covers explicit numerical claims from one parliamentary sessi
 - Causal claims, forecasts and policy opinions
 - Public accusations or party rankings
 
-**Language rule:** the pipeline runs entirely in Swedish, with no English translation step. SCB tables are queried with `lang=sv`. Code identifiers and developer documentation stay in English so international reviewers can assess the work. The Apart report is in English, with Swedish examples and English glosses, unless Apart says otherwise.
+**Language rule:** the pipeline runs entirely in Swedish, with no English translation step. SCB tables are queried with `lang=sv`. Use Canadian English for code identifiers, comments and developer documentation so international reviewers can assess the work. The Apart report is in English, with Swedish examples and English glosses, unless Apart says otherwise.
 
 ## Data sources
 
@@ -253,7 +253,7 @@ The largest risk is a wrong public accusation, so automated output stays interna
 | Revised data creates false errors | Treat possible revisions as unresolved unless a dated source confirms the earlier figure |
 | Sampling makes one party look worse | Use equal per-party sampling where possible, report uncertainty and avoid party rankings in the sprint |
 | Too few real errors for meaningful recall | Use the enriched and perturbed sets, and report them separately |
-| One labeller's judgement shapes the results | Recruit a second labeller and publish disagreements |
+| One labeller's judgment shapes the results | Recruit a second labeller and publish disagreements |
 | LLM checker and labels share the same bias | Label from primary evidence before seeing checker verdicts on the test sets |
 | The tool is used for selective political attacks | Publish the method, denominators, correct claims and known limits, not only failures |
 | Personal and political data rules apply | Keep only necessary data about public speech, and get advice before publishing a named database |

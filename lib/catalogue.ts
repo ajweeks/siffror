@@ -104,7 +104,7 @@ export async function metadataFor(id: string, opts: ScbOptions = {}): Promise<Js
   return metadataOf(t?.id ?? id, { version: t?.updated ?? "", ...opts });
 }
 
-// ---------- tokenisation ----------
+// ---------- tokenization ----------
 
 const STOP = new Set([
   "och", "i", "av", "för", "efter", "per", "samt", "med", "till", "från", "på", "som", "en", "ett", "det", "den", "är",

@@ -68,7 +68,7 @@ export function firstSentence(text: string): string {
   return (m ? m[0] : text).trim();
 }
 
-/** The quote with the claim's own number emphasised, since one sentence can hold several claims. */
+/** The quote with the claim's own number emphasized, since one sentence can hold several claims. */
 function Quote({ claim }: { claim: Evidence["claim"] }) {
   const at = numberInQuote(claim);
   if (!at) return <div className="sfc__quote">”{claim.quote}”</div>;
